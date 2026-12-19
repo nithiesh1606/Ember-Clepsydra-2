@@ -10,6 +10,11 @@ let targetWaterLevel = 70;
 let gateStatus = "closed";
 let mirrorAngle = 0;
 let switchStatus = "off";
+let mirrorPanels = [
+  { x: 170, y: 258, angle: 0, displayedAngle: 0 },
+  { x: 790, y: 258, angle: 0, displayedAngle: 0 },
+];
+let mirrorRotationCount = 0;
 let charcoalDrafts = 0;
 let score = 0;
 let timer = 0;
@@ -55,7 +60,7 @@ const levels = [
     upperTargetLevel: 35,
     lowerTargetLevel: 65,
     requiredGateStatus: "open",
-    requiredMirrorAngle: 45,
+    requiredMirrorAngle: 90,
     requiredSwitchStatus: "on",
     requiredCharcoalDrafts: 2,
     timeLimit: 75,
@@ -66,7 +71,7 @@ const levels = [
     upperTargetLevel: 18,
     lowerTargetLevel: 82,
     requiredGateStatus: "open",
-    requiredMirrorAngle: 72,
+    requiredMirrorAngle: 180,
     requiredSwitchStatus: "on",
     requiredCharcoalDrafts: 3,
     timeLimit: 90,
@@ -129,12 +134,13 @@ function handleKeyDown(event) {
   }
 
   if (event.key === "m" || event.key === "M") {
-    mirrorAngle = mirrorAngle >= 72 ? 0 : mirrorAngle + 18;
+    rotateMirrorPanels();
     player.workTimer = 0.8;
   }
 
   if (event.key === "x" || event.key === "X") {
     switchStatus = switchStatus === "on" ? "off" : "on";
+    rotateMirrorPanels();
     player.workTimer = 0.8;
   }
 
@@ -167,6 +173,15 @@ function handleKeyUp(event) {
   heldKeys.delete(event.key.toLowerCase());
 }
 
+function rotateMirrorPanels() {
+  mirrorRotationCount += 1;
+  mirrorAngle = (mirrorAngle + 45) % 360;
+  for (const panel of mirrorPanels) {
+    panel.angle = mirrorAngle;
+  }
+  activationPulse = 0.6;
+}
+
 function handleCanvasClick(event) {
   if (gameState !== "playing") {
     return;
@@ -178,6 +193,10 @@ function handleCanvasClick(event) {
 
   if (x >= 718 && x <= 764 && y >= 264 && y <= 282) {
     toggleSiphon();
+  } else if (x >= 318 && x <= 360 && y >= 348 && y <= 418) {
+    switchStatus = switchStatus === "on" ? "off" : "on";
+    rotateMirrorPanels();
+    player.workTimer = 0.8;
   } else if (x >= 700 && x <= 728 && y >= 286 && y <= 314) {
     setSiphonFlowRate(siphonFlowRate - 0.25);
   } else if (x >= 754 && x <= 782 && y >= 286 && y <= 314) {
@@ -296,6 +315,11 @@ function loadLevel(levelNumber) {
   gateStatus = "closed";
   mirrorAngle = 0;
   switchStatus = "off";
+  mirrorRotationCount = 0;
+  for (const panel of mirrorPanels) {
+    panel.angle = 0;
+    panel.displayedAngle = 0;
+  }
   charcoalDrafts = 0;
   timer = level.timeLimit;
   levelTimer = level.timeLimit;
@@ -420,12 +444,23 @@ function updatePlayer(deltaSeconds) {
     heldKeys.has("shift");
 }
 
+function updateMirrors(deltaSeconds) {
+  for (const panel of mirrorPanels) {
+    let difference = panel.angle - panel.displayedAngle;
+    while (difference > 180) difference -= 360;
+    while (difference < -180) difference += 360;
+    panel.displayedAngle =
+      (panel.displayedAngle + difference * Math.min(1, deltaSeconds * 6) + 360) % 360;
+  }
+}
+
 function updateGame(deltaSeconds) {
   if (gameState !== "playing") {
     return;
   }
 
   updatePlayer(deltaSeconds);
+  updateMirrors(deltaSeconds);
   updateClepsydra(deltaSeconds);
 
   timer = Math.max(0, timer - deltaSeconds);
@@ -471,6 +506,7 @@ function drawRoom() {
   drawWoodenSupports();
   drawMetalPipes();
   drawLargeFurnace();
+  drawMirrorPanels();
   drawBellowsMachinery();
   drawClepsydra();
   drawWaterContainers();
@@ -593,6 +629,66 @@ function drawLargeFurnace() {
   context.fillRect(420, 406, 120, 28);
   context.fillStyle = "#77726c";
   context.fillRect(408, 398, 144, 10);
+}
+
+function drawMirrorPanels() {
+  for (const panel of mirrorPanels) {
+    context.save();
+    context.translate(panel.x, panel.y);
+    context.rotate(panel.displayedAngle * Math.PI / 180);
+
+    context.fillStyle = "#242729";
+    context.fillRect(-38, -10, 76, 20);
+    context.fillStyle = switchStatus === "on" ? "#d9f2ef" : "#8d9795";
+    context.fillRect(-34, -7, 68, 14);
+    context.fillStyle = "#ffffff";
+    context.fillRect(-28, -5, 56, 3);
+    context.strokeStyle = "#9b7652";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(-38, 10);
+    context.lineTo(-38, 30);
+    context.moveTo(38, 10);
+    context.lineTo(38, 30);
+    context.stroke();
+    context.restore();
+  }
+
+  if (switchStatus === "on") {
+    const energyAlpha = 0.28 + Math.sin(player.animationTime * 5) * 0.08;
+    context.save();
+    context.strokeStyle = `rgba(255, 188, 91, ${energyAlpha})`;
+    context.fillStyle = `rgba(255, 188, 91, ${energyAlpha * 0.45})`;
+    context.lineWidth = 5;
+    context.setLineDash([12, 8]);
+
+    context.beginPath();
+    context.moveTo(480, 332);
+    context.lineTo(mirrorPanels[0].x, mirrorPanels[0].y);
+    context.lineTo(480, 332);
+    context.lineTo(mirrorPanels[1].x, mirrorPanels[1].y);
+    context.lineTo(480, 332);
+    context.stroke();
+    context.setLineDash([]);
+
+    for (const panel of mirrorPanels) {
+      const distanceAngle =
+        (panel.displayedAngle * Math.PI) / 180;
+      context.beginPath();
+      context.moveTo(panel.x, panel.y);
+      context.lineTo(
+        panel.x + Math.cos(distanceAngle) * 110,
+        panel.y + Math.sin(distanceAngle) * 110
+      );
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  context.fillStyle = "#b18b5d";
+  context.font = "bold 12px Georgia";
+  context.textAlign = "center";
+  context.fillText(`MIRRORS ${mirrorAngle}deg`, 480, 278);
 }
 
 function drawBellowsMachinery() {
@@ -998,7 +1094,7 @@ function drawHud() {
   context.fillText(`Level ${currentLevel}: ${level.name}`, 24, 32);
   context.fillText(`Water: ${Math.round(waterLevel)}% / ${targetWaterLevel}%`, 24, 58);
   context.fillText(`Gate: ${gateStatus.toUpperCase()}`, 24, 470);
-  context.fillText(`Mirror: ${mirrorAngle}deg`, 24, 496);
+  context.fillText(`Mirror: ${mirrorAngle}deg (${mirrorRotationCount} rotations)`, 24, 496);
   context.fillText(`Switch: ${switchStatus}`, 24, 522);
   context.fillText(
     `Siphon: ${siphonStatus}  Flow: ${siphonFlowRate.toFixed(2)}x`,
