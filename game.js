@@ -203,9 +203,6 @@ function stopFurnaceAmbience() {
 
 function toggleMute() {
   isMuted = !isMuted;
-  if (audioContext && audioContext.destination) {
-    audioContext.destination.channelCount;
-  }
   if (isMuted) {
     stopFurnaceAmbience();
   } else {
@@ -218,10 +215,15 @@ function initializeGame() {
   currentLevel = 1;
   gameState = "main-menu";
   menuPanel = "main";
+  isPaused = false;
+  levelTransition = 0;
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
   canvas.addEventListener("click", handleCanvasClick);
   loadLevel(currentLevel);
+  gameState = "main-menu";
+  isPaused = false;
+  levelTransition = 0;
   requestAnimationFrame(gameLoop);
 }
 
@@ -241,10 +243,10 @@ function handleKeyDown(event) {
   heldKeys.add(event.key.toLowerCase());
 
   if (event.key === "Escape" || event.key === "p" || event.key === "P") {
-    if (gameState === "playing") {
-      isPaused = true;
-    } else if (isPaused) {
+    if (isPaused) {
       isPaused = false;
+    } else if (gameState === "playing") {
+      isPaused = true;
     }
     return;
   }
@@ -572,6 +574,7 @@ function loadLevel(levelNumber) {
   currentLevel = levelNumber;
   const level = levels[currentLevel - 1];
   levelTransition = 1;
+  isPaused = false;
 
   waterLevel = 20;
   upperVesselLevel = 100;
