@@ -39,6 +39,7 @@ let gateLastTransition = "closed";
 let gateHeldClosed = false;
 const vesselCapacity = 100;
 let flowPhase = 0;
+let vesselLimitWarning = "";
 let furnacePressure = 35;
 let displayedPressure = 35;
 let pressureTarget = 35;
@@ -87,6 +88,8 @@ const levels = [
     pressureRiseRate: 5.5,
     pressureValveRelease: 14,
     hazardsActive: false,
+    clepsydraBaseRate: 4.5,
+    matchTolerance: 3,
   },
   {
     name: "The Burning Bellows Chamber",
@@ -101,6 +104,8 @@ const levels = [
     pressureRiseRate: 8.5,
     pressureValveRelease: 11,
     hazardsActive: true,
+    clepsydraBaseRate: 7.2,
+    matchTolerance: 1,
   },
 ];
 
@@ -350,7 +355,11 @@ function triggerSiphonFeedback() {
 }
 
 function requestGateTransition(action) {
-  if (action === "open" && bothVesselsMatched) {
+  if (
+    action === "open" &&
+    bothVesselsMatched &&
+    pressureLockTimer <= 0
+  ) {
     gateHeldClosed = false;
     tutorialStep = levelNumber === 1 ? 1 : 0;
     gateStatus = "opening";
@@ -414,6 +423,7 @@ function loadLevel(levelNumber) {
   gateHeldClosed = false;
   levelCompleted = false;
   levelCompletionTime = 0;
+  vesselLimitWarning = "";
   targetWaterLevel = level.targetWaterLevel;
   upperTargetLevel = level.upperTargetLevel;
   lowerTargetLevel = level.lowerTargetLevel;
@@ -517,6 +527,7 @@ function updatePressure(deltaSeconds) {
 
 function updateClepsydra(deltaSeconds) {
   if (siphonStatus === "open") {
+    const level = levels[currentLevel - 1];
     const heatBoost = switchStatus === "on" ? 1.25 : 1;
     const draftBoost = 1 + charcoalDrafts * 0.12;
     const pressureBoost =
@@ -525,12 +536,17 @@ function updateClepsydra(deltaSeconds) {
         : furnacePressure >= 70
           ? 1.15
           : 1;
+    const level2TimingPulse =
+      currentLevel === 2
+        ? 1 + Math.sin(flowPhase * 0.9) * 0.18
+        : 1;
     const transfer =
-      4.5 *
+      level.clepsydraBaseRate *
       siphonFlowRate *
       heatBoost *
       draftBoost *
       pressureBoost *
+      level2TimingPulse *
       deltaSeconds;
     const availableUpper = upperVesselLevel;
     const availableLower = vesselCapacity - lowerVesselLevel;
@@ -555,11 +571,24 @@ function updateClepsydra(deltaSeconds) {
     (siphonStatus === "open" ? 5 * siphonFlowRate : 0);
   activationPulse = Math.max(0, activationPulse - deltaSeconds);
 
+  const level = levels[currentLevel - 1];
   upperVesselMatched =
-    Math.abs(displayedUpperLevel - upperTargetLevel) <= 3;
+    Math.abs(upperVesselLevel - upperTargetLevel) <= level.matchTolerance;
   lowerVesselMatched =
-    Math.abs(displayedLowerLevel - lowerTargetLevel) <= 3;
+    Math.abs(lowerVesselLevel - lowerTargetLevel) <= level.matchTolerance;
   bothVesselsMatched = upperVesselMatched && lowerVesselMatched;
+
+  if (upperVesselLevel <= 8) {
+    vesselLimitWarning = "VESSEL A NEAR EMPTY";
+  } else if (upperVesselLevel >= 92) {
+    vesselLimitWarning = "VESSEL A NEAR FULL";
+  } else if (lowerVesselLevel <= 8) {
+    vesselLimitWarning = "VESSEL B NEAR EMPTY";
+  } else if (lowerVesselLevel >= 92) {
+    vesselLimitWarning = "VESSEL B NEAR FULL";
+  } else {
+    vesselLimitWarning = "";
+  }
 
   updateGate(deltaSeconds);
 }
@@ -1282,6 +1311,28 @@ function drawBellowsMachinery() {
 }
 
 function drawClepsydra() {
+  if (vesselLimitWarning !== "") {
+    context.fillStyle = "rgba(217,90,69,0.92)";
+    context.fillRect(666, 98, 150, 28);
+    context.strokeStyle = "#ffb14a";
+    context.lineWidth = 2;
+    context.strokeRect(666.5, 98.5, 149, 27);
+    context.fillStyle = "#fff0d0";
+    context.font = "bold 10px Georgia";
+    context.textAlign = "center";
+    context.fillText(vesselLimitWarning, 741, 116);
+  } else if (bothVesselsMatched) {
+    context.fillStyle = "#173f31";
+    context.fillRect(666, 98, 150, 28);
+    context.strokeStyle = "#b8f0c8";
+    context.lineWidth = 2;
+    context.strokeRect(666.5, 98.5, 149, 27);
+    context.fillStyle = "#d7f7df";
+    context.font = "bold 13px Georgia";
+    context.textAlign = "center";
+    context.fillText("VESSELS MATCHED", 741, 117);
+  }
+
   drawVesselNode(
     700,
     132,
@@ -1340,18 +1391,6 @@ function drawClepsydra() {
     context.beginPath();
     context.arc(741, 273, 30 + (0.8 - activationPulse) * 18, 0, Math.PI * 2);
     context.stroke();
-  }
-
-  if (bothVesselsMatched) {
-    context.fillStyle = "#173f31";
-    context.fillRect(666, 98, 150, 28);
-    context.strokeStyle = "#b8f0c8";
-    context.lineWidth = 2;
-    context.strokeRect(666, 98, 150, 28);
-    context.fillStyle = "#d7f7df";
-    context.font = "bold 13px Georgia";
-    context.textAlign = "center";
-    context.fillText("VESSELS MATCHED", 741, 117);
   }
 
   drawFlowAnimation();
