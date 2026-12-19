@@ -60,6 +60,12 @@ let levelCompleted = false;
 let levelCompletionTime = 0;
 let levelCompletionScore = 0;
 let loseReason = "";
+let isMuted = false;
+let ambienceOscillator = null;
+let ambienceGain = null;
+let dripTimer = 0;
+let previousGameState = "playing";
+let hazardToneCooldown = 0;
 
 let lastFrameTime = 0;
 let levelTimer = 0;
@@ -111,6 +117,98 @@ const levels = [
     matchTolerance: 1,
   },
 ];
+
+function ensureAudioContext() {
+  try {
+    audioContext = audioContext || new AudioContext();
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+  } catch (error) {
+    audioContext = null;
+  }
+  return audioContext;
+}
+
+function playTone(frequency, duration, volume = 0.04, type = "sine", endFrequency = null) {
+  if (isMuted) {
+    return;
+  }
+  const audio = ensureAudioContext();
+  if (!audio) {
+    return;
+  }
+
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  const now = audio.currentTime;
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, now);
+  if (endFrequency !== null) {
+    oscillator.frequency.linearRampToValueAtTime(endFrequency, now + duration);
+  }
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  oscillator.connect(gain);
+  gain.connect(audio.destination);
+  oscillator.start(now);
+  oscillator.stop(now + duration + 0.02);
+}
+
+function playVictorySound() {
+  playTone(330, 0.18, 0.05, "triangle", 440);
+  window.setTimeout(() => playTone(440, 0.18, 0.05, "triangle", 554), 150);
+  window.setTimeout(() => playTone(554, 0.32, 0.06, "triangle", 660), 300);
+}
+
+function playDefeatSound() {
+  playTone(180, 0.35, 0.05, "sawtooth", 90);
+  window.setTimeout(() => playTone(110, 0.45, 0.04, "sawtooth", 55), 240);
+}
+
+function playDripSound() {
+  playTone(720 + Math.random() * 180, 0.07, 0.018, "sine", 260);
+}
+
+function startFurnaceAmbience() {
+  const audio = ensureAudioContext();
+  if (!audio || ambienceOscillator || isMuted) {
+    return;
+  }
+  ambienceOscillator = audio.createOscillator();
+  ambienceGain = audio.createGain();
+  ambienceOscillator.type = "sawtooth";
+  ambienceOscillator.frequency.value = 42;
+  ambienceGain.gain.value = 0.018;
+  ambienceOscillator.connect(ambienceGain);
+  ambienceGain.connect(audio.destination);
+  ambienceOscillator.start();
+}
+
+function stopFurnaceAmbience() {
+  if (ambienceOscillator) {
+    try {
+      ambienceOscillator.stop();
+    } catch (error) {
+      // The oscillator may already be stopped.
+    }
+    ambienceOscillator = null;
+  }
+  ambienceGain = null;
+}
+
+function toggleMute() {
+  isMuted = !isMuted;
+  if (audioContext && audioContext.destination) {
+    audioContext.destination.channelCount;
+  }
+  if (isMuted) {
+    stopFurnaceAmbience();
+  } else {
+    startFurnaceAmbience();
+  }
+}
 
 function initializeGame() {
   score = 0;
@@ -238,6 +336,10 @@ function handleKeyDown(event) {
     pressureTarget = Math.max(0, pressureTarget - 10);
     player.workTimer = 0.8;
   }
+
+  if (event.key === "u" || event.key === "U") {
+    toggleMute();
+  }
 }
 
 function handleKeyUp(event) {
@@ -252,6 +354,13 @@ function rotateMirrorPanels() {
   }
   activationPulse = 0.6;
   updateMirrorPuzzleFeedback();
+  playTone(
+    180 + mirrorRotationCount * 18,
+    0.14,
+    0.03,
+    "triangle",
+    280
+  );
 }
 
 function toggleMirrorSwitch() {
@@ -291,31 +400,24 @@ function updateMirrorPuzzleFeedback() {
 }
 
 function playMirrorSwitchSound() {
-  try {
-    audioContext = audioContext || new AudioContext();
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    oscillator.type = "square";
-    oscillator.frequency.setValueAtTime(
-      switchStatus === "on" ? 280 : 180,
-      audioContext.currentTime
-    );
-    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.035, audioContext.currentTime + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.12);
-    oscillator.connect(gain);
-    gain.connect(audioContext.destination);
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + 0.13);
-  } catch (error) {
-    switchPulse = 0.9;
-  }
+  playTone(
+    switchStatus === "on" ? 280 : 180,
+    0.12,
+    0.035,
+    "square",
+    switchStatus === "on" ? 340 : 140
+  );
 }
 
 function handleCanvasClick(event) {
   const bounds = canvas.getBoundingClientRect();
   const x = (event.clientX - bounds.left) * (canvas.width / bounds.width);
   const y = (event.clientY - bounds.top) * (canvas.height / bounds.height);
+
+  if (x >= 884 && x <= 944 && y >= 10 && y <= 54) {
+    toggleMute();
+    return;
+  }
 
   if (gameState === "level1-complete") {
     if (x >= 330 && x <= 450 && y >= 300 && y <= 350) {
@@ -388,32 +490,13 @@ function setSiphonFlowRate(nextRate) {
 function triggerSiphonFeedback() {
   activationPulse = 0.8;
   player.workTimer = 0.8;
-
-  try {
-    audioContext = audioContext || new AudioContext();
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(
-      siphonStatus === "open" ? 220 : 150,
-      audioContext.currentTime
-    );
-    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(
-      0.08,
-      audioContext.currentTime + 0.02
-    );
-    gain.gain.exponentialRampToValueAtTime(
-      0.0001,
-      audioContext.currentTime + 0.18
-    );
-    oscillator.connect(gain);
-    gain.connect(audioContext.destination);
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + 0.2);
-  } catch (error) {
-    activationPulse = 0.8;
-  }
+  playTone(
+    siphonStatus === "open" ? 220 : 150,
+    0.18,
+    0.05,
+    "sine",
+    siphonStatus === "open" ? 260 : 120
+  );
 }
 
 function requestGateTransition(action) {
@@ -435,29 +518,13 @@ function requestGateTransition(action) {
 }
 
 function playMechanicalGateSound(opening) {
-  try {
-    audioContext = audioContext || new AudioContext();
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    oscillator.type = "sawtooth";
-    oscillator.frequency.setValueAtTime(
-      opening ? 95 : 75,
-      audioContext.currentTime
-    );
-    oscillator.frequency.linearRampToValueAtTime(
-      opening ? 145 : 55,
-      audioContext.currentTime + 0.32
-    );
-    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.055, audioContext.currentTime + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.35);
-    oscillator.connect(gain);
-    gain.connect(audioContext.destination);
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + 0.36);
-  } catch (error) {
-    activationPulse = 0.6;
-  }
+  playTone(
+    opening ? 95 : 75,
+    0.35,
+    0.055,
+    "sawtooth",
+    opening ? 145 : 55
+  );
 }
 
 function loadLevel(levelNumber) {
@@ -560,6 +627,7 @@ function endLevelDefeat(reason) {
   siphonStatus = "closed";
   gateStatus = "locked";
   gateProgress = 0;
+  playDefeatSound();
 }
 
 function openMainMenu() {
@@ -609,6 +677,14 @@ function updatePressure(deltaSeconds) {
 
 function updateClepsydra(deltaSeconds) {
   if (siphonStatus === "open") {
+    dripTimer -= deltaSeconds;
+    if (dripTimer <= 0) {
+      playDripSound();
+      dripTimer =
+        currentLevel === 2
+          ? 0.28 / Math.max(0.5, siphonFlowRate)
+          : 0.38 / Math.max(0.5, siphonFlowRate);
+    }
     const level = levels[currentLevel - 1];
     const heatBoost = switchStatus === "on" ? 1.25 : 1;
     const draftBoost = 1 + charcoalDrafts * 0.12;
@@ -853,6 +929,7 @@ function updateDraftHazards(deltaSeconds) {
   hazardPulse += deltaSeconds;
   hazardWarning = Math.max(0, hazardWarning - deltaSeconds);
   draftHitCooldown = Math.max(0, draftHitCooldown - deltaSeconds);
+  hazardToneCooldown = Math.max(0, hazardToneCooldown - deltaSeconds);
 
   if (!hazardActive) {
     playerHeat = Math.max(0, playerHeat - 24 * deltaSeconds);
@@ -874,6 +951,14 @@ function updateDraftHazards(deltaSeconds) {
     zone.active = warningCycle >= zone.warning;
     if (zone.active && playerTouchesHazardZone(zone)) {
       touching = true;
+    }
+    if (
+      !zone.active &&
+      warningCycle > zone.warning - 0.15 &&
+      hazardToneCooldown <= 0
+    ) {
+      playTone(90, 0.04, 0.012, "square", 65);
+      hazardToneCooldown = 0.8;
     }
   }
 
@@ -903,8 +988,11 @@ function updateGame(deltaSeconds) {
     gameState === "failed" ||
     gameState === "main-menu"
   ) {
+    stopFurnaceAmbience();
     return;
   }
+
+  startFurnaceAmbience();
 
   updatePlayer(deltaSeconds);
   updateMirrors(deltaSeconds);
@@ -939,6 +1027,7 @@ function updateGame(deltaSeconds) {
         currentLevel === 1
           ? "level1-complete"
           : "level2-complete";
+      playVictorySound();
     }
   } else if (timer <= 0) {
     endLevelDefeat("The level timer expired");
@@ -1117,7 +1206,13 @@ function drawLargeFurnace() {
   glow.addColorStop(1, "rgba(60,25,18,0)");
   context.fillStyle = glow;
   context.beginPath();
-  context.arc(480, 332, 96, 0, Math.PI * 2);
+  context.arc(
+    480,
+    332,
+    96 + Math.sin(player.animationTime * 4) * 4,
+    0,
+    Math.PI * 2
+  );
   context.fill();
 
   context.fillStyle = "#17191a";
@@ -1921,6 +2016,15 @@ function drawHudText(text, x, y, color, size, align = "left") {
 
 function drawHud() {
   const level = levels[currentLevel - 1];
+  drawHudPanel(884, 10, 60, 52, "#17191a");
+  drawHudText("AUDIO", 896, 28, "#b18b5d", "9px");
+  drawHudText(
+    isMuted ? "MUTE" : "ON",
+    896,
+    49,
+    isMuted ? "#d95a45" : "#63c68b",
+    "12px"
+  );
   const objective =
     currentLevel === 2
       ? `Avoid moving drafts. Set A to ${upperTargetLevel}% and B to ${lowerTargetLevel}%`
