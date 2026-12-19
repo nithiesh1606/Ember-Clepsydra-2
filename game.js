@@ -239,52 +239,307 @@ function renderGame() {
 }
 
 function drawRoom() {
+  drawStoneWall();
+  drawWoodenSupports();
+  drawMetalPipes();
+  drawLargeFurnace();
+  drawBellowsMachinery();
+  drawClepsydra();
+  drawWaterContainers();
+  drawGateStructure();
+  drawStoneFloor();
+}
+
+function drawStoneWall() {
   context.fillStyle = "#34302d";
-  context.fillRect(0, 80, canvas.width, 290);
+  context.fillRect(0, 72, canvas.width, 300);
 
   context.strokeStyle = "#171717";
   context.lineWidth = 3;
-  for (let y = 80; y < 370; y += 58) {
+  for (let y = 82; y < 370; y += 58) {
     context.beginPath();
     context.moveTo(0, y);
     context.lineTo(canvas.width, y);
     context.stroke();
+
+    const offset = ((y - 82) / 58) % 2 === 0 ? 0 : 74;
+    for (let x = offset; x < canvas.width; x += 148) {
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(x, y + 58);
+      context.stroke();
+    }
   }
 
+  context.fillStyle = "#151617";
+  context.fillRect(0, 48, canvas.width, 24);
+  context.fillStyle = "#4a4038";
+  context.fillRect(0, 48, canvas.width, 6);
+}
+
+function drawWoodenSupports() {
+  context.fillStyle = "#543722";
+  context.fillRect(42, 70, 34, 300);
+  context.fillRect(884, 70, 34, 300);
+  context.fillStyle = "#2d2118";
+  context.fillRect(36, 92, 46, 18);
+  context.fillRect(878, 92, 46, 18);
+
+  context.strokeStyle = "#725137";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(76, 110);
+  context.lineTo(150, 370);
+  context.moveTo(884, 110);
+  context.lineTo(810, 370);
+  context.stroke();
+}
+
+function drawMetalPipes() {
+  context.strokeStyle = "#17191a";
+  context.lineWidth = 18;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(118, 72);
+  context.lineTo(118, 205);
+  context.quadraticCurveTo(118, 228, 141, 228);
+  context.lineTo(330, 228);
+  context.moveTo(842, 72);
+  context.lineTo(842, 205);
+  context.quadraticCurveTo(842, 228, 819, 228);
+  context.lineTo(630, 228);
+  context.stroke();
+
+  context.strokeStyle = "#686967";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(118, 72);
+  context.lineTo(118, 205);
+  context.quadraticCurveTo(118, 220, 141, 220);
+  context.lineTo(330, 220);
+  context.moveTo(842, 72);
+  context.lineTo(842, 205);
+  context.quadraticCurveTo(842, 220, 819, 220);
+  context.lineTo(630, 220);
+  context.stroke();
+
+  context.fillStyle = "#777977";
+  for (let y = 105; y < 205; y += 38) {
+    context.fillRect(108, y, 20, 8);
+    context.fillRect(832, y, 20, 8);
+  }
+}
+
+function drawLargeFurnace() {
+  context.fillStyle = "#17191a";
+  context.fillRect(372, 188, 216, 220);
+  context.fillStyle = "#4a4b49";
+  context.fillRect(358, 174, 244, 34);
+  context.fillRect(358, 398, 244, 28);
+
+  context.strokeStyle = "#77726c";
+  context.lineWidth = 7;
+  context.beginPath();
+  context.moveTo(376, 220);
+  context.lineTo(376, 397);
+  context.moveTo(584, 220);
+  context.lineTo(584, 397);
+  context.stroke();
+
+  context.fillStyle = "#090909";
+  context.beginPath();
+  context.arc(480, 332, 92, 0, Math.PI * 2);
+  context.fill();
+
+  const glow = context.createRadialGradient(480, 332, 8, 480, 332, 96);
+  glow.addColorStop(0, "#fff1a4");
+  glow.addColorStop(0.22, "#f08b32");
+  glow.addColorStop(0.62, "#a83b20");
+  glow.addColorStop(1, "rgba(60,25,18,0)");
+  context.fillStyle = glow;
+  context.beginPath();
+  context.arc(480, 332, 96, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#17191a";
+  context.fillRect(420, 406, 120, 28);
+  context.fillStyle = "#77726c";
+  context.fillRect(408, 398, 144, 10);
+}
+
+function drawBellowsMachinery() {
+  context.fillStyle = "#17191a";
+  context.fillRect(168, 292, 130, 22);
+  context.fillStyle = "#603927";
+  context.beginPath();
+  context.moveTo(150, 286);
+  context.lineTo(286, 286);
+  context.lineTo(300, 328);
+  context.lineTo(136, 328);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#82543a";
+  context.beginPath();
+  context.moveTo(136, 328);
+  context.lineTo(300, 328);
+  context.lineTo(282, 350);
+  context.lineTo(154, 350);
+  context.closePath();
+  context.fill();
+
+  context.strokeStyle = "#252628";
+  context.lineWidth = 10;
+  context.beginPath();
+  context.moveTo(300, 307);
+  context.lineTo(372, 307);
+  context.stroke();
+
+  context.fillStyle = "#242526";
+  context.fillRect(154, 350, 12, 74);
+  context.fillRect(270, 350, 12, 74);
+  context.fillStyle = "#777977";
+  context.fillRect(142, 424, 42, 12);
+  context.fillRect(252, 424, 42, 12);
+
+  context.fillStyle = "#b18b5d";
+  context.font = "bold 12px Georgia";
+  context.textAlign = "center";
+  context.fillText("BELLOWS", 218, 342);
+
+  context.fillStyle = "#202225";
+  context.fillRect(318, 348, 42, 70);
+  context.fillStyle = switchStatus === "on" ? "#7fc3b8" : "#5b4e43";
+  context.beginPath();
+  context.arc(339, 367, 9, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#b18b5d";
+  context.fillText("SWITCH", 339, 400);
+
+  context.fillStyle = "#202225";
+  context.fillRect(625, 348, 78, 70);
+  context.fillStyle = "#7a5a3d";
+  for (let draft = 0; draft < 3; draft += 1) {
+    context.fillStyle = draft < charcoalDrafts ? "#e8a34b" : "#4d4035";
+    context.beginPath();
+    context.arc(638 + draft * 22, 368, 7, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.fillStyle = "#b18b5d";
+  context.fillText("DRAFTS", 664, 400);
+}
+
+function drawClepsydra() {
+  context.fillStyle = "#6f7271";
+  context.fillRect(760, 174, 8, 178);
+  context.fillRect(706, 174, 116, 8);
+
+  context.strokeStyle = "#a0a49e";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(764, 230, 46, 0, Math.PI * 2);
+  context.stroke();
+
+  context.save();
+  context.translate(764, 230);
+  context.rotate(mirrorAngle * Math.PI / 180);
+  context.fillStyle = "#cbd1c8";
+  context.fillRect(-4, -38, 8, 76);
+  context.restore();
+
+  context.fillStyle = "#5a3326";
+  context.beginPath();
+  context.moveTo(744, 276);
+  context.lineTo(784, 276);
+  context.lineTo(796, 340);
+  context.lineTo(732, 340);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#c5ddd9";
+  const waterHeight = (waterLevel / 100) * 58;
+  context.fillRect(736, 338 - waterHeight, 56, waterHeight);
+  context.fillStyle = "#7aaeb1";
+  context.fillRect(736, 338 - waterHeight, 56, 4);
+
+  context.fillStyle = "#b18b5d";
+  context.font = "bold 12px Georgia";
+  context.textAlign = "center";
+  context.fillText("CLEPSYDRA", 764, 356);
+}
+
+function drawWaterContainers() {
+  const containers = [
+    { x: 55, y: 350, width: 54 },
+    { x: 625, y: 352, width: 48 },
+  ];
+
+  for (const container of containers) {
+    context.fillStyle = "#303233";
+    context.fillRect(container.x - 5, container.y - 8, container.width + 10, 66);
+    context.fillStyle = "#626d6b";
+    context.fillRect(container.x, container.y, container.width, 58);
+    context.fillStyle = "#61a4ae";
+    context.fillRect(container.x + 5, container.y + 12, container.width - 10, 41);
+
+    const fillHeight = (waterLevel / 100) * 36;
+    context.fillStyle = "#79d6e4";
+    context.fillRect(
+      container.x + 5,
+      container.y + 48 - fillHeight,
+      container.width - 10,
+      fillHeight
+    );
+  }
+}
+
+function drawGateStructure() {
+  context.fillStyle = "#141516";
+  context.fillRect(300, 110, 360, 18);
+  context.fillStyle = "#595a58";
+  context.fillRect(300, 128, 360, 8);
+
+  context.strokeStyle = "#343637";
+  context.lineWidth = 10;
+  for (let x = 326; x <= 634; x += 44) {
+    context.beginPath();
+    context.moveTo(x, 136);
+    context.lineTo(x, 188);
+    context.stroke();
+  }
+
+  context.fillStyle = gateStatus === "open" ? "#7e7e78" : "#3d3f40";
+  const gateHeight = gateStatus === "open" ? 18 : 52;
+  context.fillRect(326, 136, 308, gateHeight);
+  context.fillStyle = "#9b9b92";
+  context.fillRect(326, 136, 308, 5);
+
+  context.fillStyle = "#b18b5d";
+  context.font = "bold 12px Georgia";
+  context.textAlign = "center";
+  context.fillText(`GATE: ${gateStatus.toUpper ? gateStatus.toUpper() : gateStatus}`, 480, 166);
+}
+
+function drawStoneFloor() {
   context.fillStyle = "#17191a";
   context.fillRect(0, 420, canvas.width, 120);
   context.fillStyle = "#55514c";
   context.fillRect(0, 410, canvas.width, 12);
 
-  context.fillStyle = "#151617";
-  context.fillRect(385, 210, 190, 210);
-
-  context.fillStyle = "#090909";
-  context.beginPath();
-  context.arc(480, 330, 72, 0, Math.PI * 2);
-  context.fill();
-
-  const glow = context.createRadialGradient(480, 330, 8, 480, 330, 80);
-  glow.addColorStop(0, "#fff1a4");
-  glow.addColorStop(0.25, "#f08b32");
-  glow.addColorStop(0.65, "#a83b20");
-  glow.addColorStop(1, "rgba(60,25,18,0)");
-  context.fillStyle = glow;
-  context.beginPath();
-  context.arc(480, 330, 80, 0, Math.PI * 2);
-  context.fill();
-
-  context.fillStyle = "#4a3428";
-  context.fillRect(105, 310, 180, 110);
-  context.fillStyle = "#232526";
-  context.fillRect(675, 330, 120, 15);
-  context.fillRect(720, 345, 30, 65);
-
-  context.fillStyle = "#61a4ae";
-  context.fillRect(55, 370, 40, 40);
-  const waterHeight = (waterLevel / 100) * 38;
-  context.fillStyle = "#79d6e4";
-  context.fillRect(57, 408 - waterHeight, 36, waterHeight);
+  context.strokeStyle = "#282a2b";
+  context.lineWidth = 3;
+  for (let y = 438; y < 540; y += 34) {
+    context.beginPath();
+    context.moveTo(0, y);
+    context.lineTo(canvas.width, y);
+    context.stroke();
+  }
+  for (let x = 42; x < canvas.width; x += 84) {
+    context.beginPath();
+    context.moveTo(x, 420);
+    context.lineTo(x - 28, 540);
+    context.stroke();
+  }
 }
 
 function drawPlayer() {
