@@ -50,6 +50,7 @@ let playerHeat = 0;
 let playerHealth = 100;
 let hazardWarning = 0;
 let hazardPulse = 0;
+let tutorialStep = 1;
 
 let lastFrameTime = 0;
 let levelTimer = 0;
@@ -69,15 +70,15 @@ const player = {
 
 const levels = [
   {
-    name: "The Cinder Gate",
+    name: "Blacksmith Apprentice",
     targetWaterLevel: 65,
     upperTargetLevel: 35,
     lowerTargetLevel: 65,
     requiredGateStatus: "open",
-    requiredMirrorAngle: 90,
+    requiredMirrorAngle: 45,
     requiredSwitchStatus: "on",
-    requiredCharcoalDrafts: 2,
-    timeLimit: 75,
+    requiredCharcoalDrafts: 0,
+    timeLimit: 90,
     pressureRiseRate: 5.5,
     pressureValveRelease: 14,
     hazardsActive: false,
@@ -329,6 +330,7 @@ function triggerSiphonFeedback() {
 function requestGateTransition(action) {
   if (action === "open" && bothVesselsMatched) {
     gateHeldClosed = false;
+    tutorialStep = levelNumber === 1 ? 1 : 0;
     gateStatus = "opening";
     playMechanicalGateSound(true);
   } else {
@@ -602,6 +604,26 @@ function updateMirrors(deltaSeconds) {
   }
 }
 
+function updateLevelOneTutorial() {
+  if (currentLevel !== 1) {
+    tutorialStep = 0;
+    return;
+  }
+
+  if (tutorialStep === 1 && switchStatus === "on") {
+    tutorialStep = 2;
+  } else if (tutorialStep === 2 && siphonStatus === "open") {
+    tutorialStep = 3;
+  } else if (tutorialStep === 3 && bothVesselsMatched) {
+    tutorialStep = 4;
+  } else if (
+    tutorialStep === 4 &&
+    (gateStatus === "open" || gateStatus === "opening")
+  ) {
+    tutorialStep = 5;
+  }
+}
+
 function playerTouchesHazardZone(zone) {
   return (
     player.x < zone.x + zone.width &&
@@ -651,6 +673,7 @@ function updateGame(deltaSeconds) {
   updatePressure(deltaSeconds);
   updateClepsydra(deltaSeconds);
   updateDraftHazards(deltaSeconds);
+  updateLevelOneTutorial();
 
   timer = Math.max(0, timer - deltaSeconds);
   levelTimer = timer;
@@ -686,6 +709,9 @@ function renderGame() {
   context.fillRect(0, 0, canvas.width, canvas.height);
 
   drawRoom();
+  if (currentLevel === 1) {
+    drawLevelOneTutorial();
+  }
   drawPlayer();
   drawHud();
 }
@@ -1477,6 +1503,60 @@ function drawPlayer() {
   }
 
   context.restore();
+}
+
+function drawLevelOneTutorial() {
+  if (tutorialStep <= 0 || tutorialStep >= 6) {
+    return;
+  }
+
+  const steps = [
+    "",
+    "1. Toggle the switch with E or X",
+    "2. Start the water-drip with Q",
+    "3. Set Vessel A to 35% and B to 65%",
+    "4. Match both targets, then press G",
+    "5. Apprentice trial complete",
+  ];
+  const titles = [
+    "",
+    "APPRENTICE TUTORIAL",
+    "WATER CONTROL",
+    "MATCH THE VESSELS",
+    "OPEN THE GATE",
+    "GATE RELEASED",
+  ];
+
+  context.fillStyle = "rgba(23,25,26,0.94)";
+  context.fillRect(16, 70, 260, 76);
+  context.strokeStyle =
+    tutorialStep === 5 ? "#63c68b" : "#a66a45";
+  context.lineWidth = 2;
+  context.strokeRect(16.5, 70.5, 259, 75);
+  context.fillStyle = "#6f7271";
+  context.fillRect(16, 70, 4, 76);
+
+  context.fillStyle = "#b18b5d";
+  context.textAlign = "left";
+  context.font = "bold 10px Georgia";
+  context.fillText(titles[tutorialStep], 30, 88);
+  context.fillStyle = "#f6e7c8";
+  context.font = "bold 12px Georgia";
+  context.fillText(steps[tutorialStep], 30, 112);
+
+  context.fillStyle = "#55514c";
+  for (let dot = 1; dot <= 4; dot += 1) {
+    context.beginPath();
+    context.arc(30 + dot * 18, 132, 4, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.fillStyle =
+    tutorialStep >= 5 ? "#63c68b" : "#e8bd6a";
+  for (let dot = 1; dot <= Math.min(4, tutorialStep); dot += 1) {
+    context.beginPath();
+    context.arc(30 + dot * 18, 132, 4, 0, Math.PI * 2);
+    context.fill();
+  }
 }
 
 function drawHudPanel(x, y, width, height, color) {
