@@ -45,6 +45,10 @@ let pressureTarget = 35;
 let pressureValveOpen = false;
 let pressureLockTimer = 0;
 let pressureCriticalLimit = 85;
+let hazardActive = false;
+let playerHeat = 0;
+let hazardWarning = 0;
+let hazardPulse = 0;
 
 let lastFrameTime = 0;
 let levelTimer = 0;
@@ -75,6 +79,7 @@ const levels = [
     timeLimit: 75,
     pressureRiseRate: 5.5,
     pressureValveRelease: 14,
+    hazardsActive: false,
   },
   {
     name: "The Hearth Vault",
@@ -88,6 +93,7 @@ const levels = [
     timeLimit: 90,
     pressureRiseRate: 8.5,
     pressureValveRelease: 11,
+    hazardsActive: true,
   },
 ];
 
@@ -394,6 +400,9 @@ function loadLevel(levelNumber) {
   pressureTarget = 35;
   pressureValveOpen = false;
   pressureLockTimer = 0;
+  hazardActive = level.hazardsActive;
+  playerHeat = 0;
+  hazardWarning = 0;
   mirrorRotationCount = 0;
   for (const panel of mirrorPanels) {
     panel.angle = 0;
@@ -591,6 +600,42 @@ function updateMirrors(deltaSeconds) {
   }
 }
 
+function playerTouchesHazardZone(zone) {
+  return (
+    player.x < zone.x + zone.width &&
+    player.x + player.width > zone.x &&
+    player.y < zone.y + zone.height &&
+    player.y + player.height > zone.y
+  );
+}
+
+function updateDraftHazards(deltaSeconds) {
+  hazardPulse += deltaSeconds;
+  hazardWarning = Math.max(0, hazardWarning - deltaSeconds);
+
+  if (!hazardActive) {
+    playerHeat = Math.max(0, playerHeat - 24 * deltaSeconds);
+    return;
+  }
+
+  const zones = [
+    { x: 350, y: 320, width: 44, height: 96 },
+    { x: 566, y: 320, width: 44, height: 96 },
+  ];
+  const touching = zones.some(playerTouchesHazardZone);
+
+  if (touching) {
+    playerHeat = Math.min(100, playerHeat + 38 * deltaSeconds);
+    hazardWarning = 0.35;
+  } else {
+    playerHeat = Math.max(0, playerHeat - 18 * deltaSeconds);
+  }
+
+  if (playerHeat >= 100) {
+    gameState = "failed";
+  }
+}
+
 function updateGame(deltaSeconds) {
   if (gameState !== "playing") {
     return;
@@ -600,6 +645,7 @@ function updateGame(deltaSeconds) {
   updateMirrors(deltaSeconds);
   updatePressure(deltaSeconds);
   updateClepsydra(deltaSeconds);
+  updateDraftHazards(deltaSeconds);
 
   timer = Math.max(0, timer - deltaSeconds);
   levelTimer = timer;
@@ -645,6 +691,7 @@ function drawRoom() {
   drawMetalPipes();
   drawLargeFurnace();
   drawPressureGauge();
+  drawDraftHazards();
   drawMirrorPanels();
   drawBellowsMachinery();
   drawClepsydra();
@@ -768,6 +815,92 @@ function drawLargeFurnace() {
   context.fillRect(420, 406, 120, 28);
   context.fillStyle = "#77726c";
   context.fillRect(408, 398, 144, 10);
+}
+
+function drawDraftHazards() {
+  for (let ember = 0; ember < 14; ember += 1) {
+    const phase = (hazardPulse * (0.8 + ember % 4 * 0.15) + ember * 0.31) % 1;
+    const side = ember % 2 === 0 ? -1 : 1;
+    const x = 480 + side * (90 + ember % 5 * 18);
+    const y = 410 - phase * 95;
+    const radius = 2 + (ember % 3);
+    context.fillStyle =
+      ember % 3 === 0
+        ? "rgba(255, 188, 91, 0.95)"
+        : "rgba(230, 74, 42, 0.85)";
+    context.beginPath();
+    context.arc(
+      x + Math.sin(phase * Math.PI * 2 + ember) * 8,
+      y,
+      radius,
+      0,
+      Math.PI * 2
+    );
+    context.fill();
+  }
+
+  if (!hazardActive) {
+    context.fillStyle = "#7e7e78";
+    context.font = "bold 12px Georgia";
+    context.textAlign = "center";
+    context.fillText("DRAFTS INACTIVE", 480, 388);
+    return;
+  }
+
+  const zones = [
+    { x: 350, y: 320, width: 44, height: 96 },
+    { x: 566, y: 320, width: 44, height: 96 },
+  ];
+
+  for (const zone of zones) {
+    context.save();
+    context.globalAlpha =
+      0.42 + Math.sin(hazardPulse * 7) * 0.12;
+    context.fillStyle = "#d95a45";
+    context.fillRect(zone.x, zone.y, zone.width, zone.height);
+
+    context.globalAlpha =
+      0.55 + Math.sin(hazardPulse * 9 + zone.x) * 0.18;
+    context.fillStyle = "#ef8a3d";
+    for (let band = 0; band < 5; band += 1) {
+      const bandY =
+        zone.y +
+        ((hazardPulse * 38 + band * 22) % zone.height);
+      context.beginPath();
+      context.moveTo(zone.x + 6, bandY);
+      context.quadraticCurveTo(
+        zone.x + zone.width / 2,
+        bandY - 14 + Math.sin(hazardPulse * 5) * 5,
+        zone.x + zone.width - 6,
+        bandY
+      );
+      context.lineTo(zone.x + zone.width - 6, bandY + 8);
+      context.quadraticCurveTo(
+        zone.x + zone.width / 2,
+        bandY - 6,
+        zone.x + 6,
+        bandY + 8
+      );
+      context.closePath();
+      context.fill();
+    }
+    context.restore();
+
+    context.strokeStyle = "#ffb14a";
+    context.lineWidth = 3;
+    context.setLineDash([8, 6]);
+    context.strokeRect(zone.x, zone.y, zone.width, zone.height);
+    context.setLineDash([]);
+  }
+
+  context.fillStyle = hazardWarning > 0 ? "#f4a38d" : "#e8bd6a";
+  context.font = "bold 13px Georgia";
+  context.textAlign = "center";
+  context.fillText(
+    hazardWarning > 0 ? "WARNING: HOT DRAFT!" : "ACTIVE HOT DRAFT ZONES",
+    480,
+    300
+  );
 }
 
 function drawPressureGauge() {
@@ -1363,29 +1496,34 @@ function drawHud() {
     24,
     548
   );
-  context.fillText(
-    `Siphon: ${siphonStatus}  Flow: ${siphonFlowRate.toFixed(2)}x`,
-    24,
-    548
-  );
-  context.fillText(
-    `Targets: U ${upperTargetLevel}% ${upperVesselMatched ? "OK" : "--"}  L ${lowerTargetLevel}% ${lowerVesselMatched ? "OK" : "--"}`,
-    936,
-    548
-  );
 
   context.textAlign = "right";
   context.fillText(`Drafts: ${charcoalDrafts}`, 936, 470);
   context.fillText(`Score: ${score}`, 936, 496);
   context.fillText(`Timer: ${Math.ceil(timer)}s`, 936, 522);
+  context.fillText(
+    `Heat: ${hazardActive ? "ACTIVE" : "INACTIVE"} ${Math.round(playerHeat)}%`,
+    936,
+    548
+  );
   context.textAlign = "center";
+  context.font = "14px Georgia";
+  context.fillStyle = "#cbb89d";
+  context.fillText(
+    `Targets U:${upperTargetLevel}% ${upperVesselMatched ? "OK" : "--"}  L:${lowerTargetLevel}% ${lowerVesselMatched ? "OK" : "--"}`,
+    480,
+    522
+  );
 
   context.font = "14px Georgia";
   context.fillStyle = "#cbb89d";
   context.fillText("WASD move  G gate  E/X switch  Q siphon  +/- flow  I/K pressure  C/V drafts  R", 480, 500);
 
   if (gameState === "failed") {
-    drawStatePanel("TIME EXPIRED", "Press R to restart");
+    drawStatePanel(
+      playerHeat >= 100 ? "HEAT EXPOSURE" : "TIME EXPIRED",
+      "Press R to restart"
+    );
   } else if (gameState === "completed") {
     drawStatePanel("HEARTH STABILIZED", `Final Score: ${score}`);
   }
