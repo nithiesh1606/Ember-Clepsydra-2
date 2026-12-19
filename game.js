@@ -87,15 +87,15 @@ const levels = [
     hazardsActive: false,
   },
   {
-    name: "The Hearth Vault",
+    name: "The Burning Bellows Chamber",
     targetWaterLevel: 82,
-    upperTargetLevel: 18,
-    lowerTargetLevel: 82,
+    upperTargetLevel: 28,
+    lowerTargetLevel: 72,
     requiredGateStatus: "open",
-    requiredMirrorAngle: 180,
+    requiredMirrorAngle: 270,
     requiredSwitchStatus: "on",
-    requiredCharcoalDrafts: 3,
-    timeLimit: 90,
+    requiredCharcoalDrafts: 2,
+    timeLimit: 80,
     pressureRiseRate: 8.5,
     pressureValveRelease: 11,
     hazardsActive: true,
@@ -430,6 +430,18 @@ function loadLevel(levelNumber) {
   playerHealth = 100;
   hazardWarning = 0;
   mirrorRotationCount = 0;
+  if (levelNumber === 2) {
+    mirrorPanels = [
+      { x: 170, y: 258, angle: 0, displayedAngle: 0 },
+      { x: 790, y: 258, angle: 0, displayedAngle: 0 },
+      { x: 520, y: 145, angle: 0, displayedAngle: 0 },
+    ];
+  } else {
+    mirrorPanels = [
+      { x: 170, y: 258, angle: 0, displayedAngle: 0 },
+      { x: 790, y: 258, angle: 0, displayedAngle: 0 },
+    ];
+  }
   for (const panel of mirrorPanels) {
     panel.angle = 0;
     panel.displayedAngle = 0;
@@ -665,9 +677,11 @@ function updateDraftHazards(deltaSeconds) {
     return;
   }
 
+  const levelTwoOffset =
+    currentLevel === 2 ? Math.sin(hazardPulse * 1.25) * 38 : 0;
   const zones = [
-    { x: 350, y: 320, width: 44, height: 96 },
-    { x: 566, y: 320, width: 44, height: 96 },
+    { x: 350 + levelTwoOffset, y: 320, width: 44, height: 96 },
+    { x: 566 - levelTwoOffset, y: 320, width: 44, height: 96 },
   ];
   const touching = zones.some(playerTouchesHazardZone);
 
@@ -834,6 +848,38 @@ function drawMetalPipes() {
     context.fillRect(108, y, 20, 8);
     context.fillRect(832, y, 20, 8);
   }
+
+  if (currentLevel === 2) {
+    context.strokeStyle = "#17191a";
+    context.lineWidth = 14;
+    context.beginPath();
+    context.moveTo(118, 180);
+    context.lineTo(238, 180);
+    context.quadraticCurveTo(258, 180, 258, 200);
+    context.lineTo(258, 280);
+    context.moveTo(842, 180);
+    context.lineTo(722, 180);
+    context.quadraticCurveTo(702, 180, 702, 200);
+    context.lineTo(702, 280);
+    context.stroke();
+
+    context.strokeStyle = "#77726c";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(118, 176);
+    context.lineTo(238, 176);
+    context.quadraticCurveTo(252, 176, 252, 200);
+    context.lineTo(252, 280);
+    context.moveTo(842, 176);
+    context.lineTo(722, 176);
+    context.quadraticCurveTo(708, 176, 708, 200);
+    context.lineTo(708, 280);
+    context.stroke();
+
+    context.fillStyle = "#777977";
+    context.fillRect(248, 218, 20, 8);
+    context.fillRect(698, 218, 20, 8);
+  }
 }
 
 function drawLargeFurnace() {
@@ -904,8 +950,18 @@ function drawDraftHazards() {
   }
 
   const zones = [
-    { x: 350, y: 320, width: 44, height: 96 },
-    { x: 566, y: 320, width: 44, height: 96 },
+    {
+      x: 350 + (currentLevel === 2 ? Math.sin(hazardPulse * 1.25) * 38 : 0),
+      y: 320,
+      width: 44,
+      height: 96,
+    },
+    {
+      x: 566 - (currentLevel === 2 ? Math.sin(hazardPulse * 1.25) * 38 : 0),
+      y: 320,
+      width: 44,
+      height: 96,
+    },
   ];
 
   for (const zone of zones) {
@@ -1427,6 +1483,20 @@ function drawGateStructure() {
   context.textAlign = "center";
   context.fillText(`GATE: ${gateStatus.toUpperCase()}`, 480, 166);
 
+  if (currentLevel === 2) {
+    context.fillStyle = "#17191a";
+    context.beginPath();
+    context.arc(300, 132, 20, 0, Math.PI * 2);
+    context.arc(660, 132, 20, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#b18b5d";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.arc(300, 132, 12, 0, Math.PI * 2);
+    context.arc(660, 132, 12, 0, Math.PI * 2);
+    context.stroke();
+  }
+
   context.fillStyle = bothVesselsMatched ? "#b8f0c8" : "#cf9a72";
   context.font = "bold 11px Georgia";
   context.fillText(
@@ -1604,7 +1674,9 @@ function drawHudText(text, x, y, color, size, align = "left") {
 function drawHud() {
   const level = levels[currentLevel - 1];
   const objective =
-    !bothVesselsMatched
+    currentLevel === 2
+      ? `Avoid moving drafts. Set A to ${upperTargetLevel}% and B to ${lowerTargetLevel}%`
+      : !bothVesselsMatched
       ? `Set Vessel A to ${upperTargetLevel}% and Vessel B to ${lowerTargetLevel}%`
       : `Match maintained: open the gate and complete the level`;
 
