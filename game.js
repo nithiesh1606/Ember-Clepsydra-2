@@ -15,6 +15,8 @@ let mirrorPanels = [
   { x: 790, y: 258, angle: 0, displayedAngle: 0 },
 ];
 let mirrorRotationCount = 0;
+let mirrorPuzzleSolved = false;
+let mirrorFeedback = "";
 let switchLeverOffset = -1;
 let switchPulse = 0;
 let switchActivationTime = 0;
@@ -162,7 +164,11 @@ function handleKeyDown(event) {
   }
 
   if (event.key === "g" || event.key === "G") {
-    if (bothVesselsMatched && pressureLockTimer <= 0) {
+    if (
+      bothVesselsMatched &&
+      mirrorPuzzleSolved &&
+      pressureLockTimer <= 0
+    ) {
       requestGateTransition(
         gateStatus === "open" || gateStatus === "opening"
           ? "close"
@@ -177,8 +183,7 @@ function handleKeyDown(event) {
   }
 
   if (event.key === "m" || event.key === "M") {
-    rotateMirrorPanels();
-    player.workTimer = 0.8;
+    toggleMirrorSwitch();
   }
 
   if (event.key === "x" || event.key === "X") {
@@ -232,6 +237,7 @@ function rotateMirrorPanels() {
     panel.angle = mirrorAngle;
   }
   activationPulse = 0.6;
+  updateMirrorPuzzleFeedback();
 }
 
 function toggleMirrorSwitch() {
@@ -251,6 +257,23 @@ function toggleMirrorSwitch() {
   rotateMirrorPanels();
   player.workTimer = 0.8;
   playMirrorSwitchSound();
+}
+
+function updateMirrorPuzzleFeedback() {
+  const level = levels[currentLevel - 1];
+  mirrorPuzzleSolved =
+    switchStatus === "on" &&
+    mirrorAngle === level.requiredMirrorAngle;
+
+  if (currentLevel === 2) {
+    mirrorFeedback = mirrorPuzzleSolved
+      ? "MIRROR CHAIN ALIGNED"
+      : "MIRROR CHAIN MISALIGNED";
+  } else {
+    mirrorFeedback = mirrorPuzzleSolved
+      ? "MIRROR ALIGNED"
+      : "";
+  }
 }
 
 function playMirrorSwitchSound() {
@@ -358,10 +381,10 @@ function requestGateTransition(action) {
   if (
     action === "open" &&
     bothVesselsMatched &&
+    mirrorPuzzleSolved &&
     pressureLockTimer <= 0
   ) {
     gateHeldClosed = false;
-    tutorialStep = levelNumber === 1 ? 1 : 0;
     gateStatus = "opening";
     playMechanicalGateSound(true);
   } else {
@@ -424,6 +447,8 @@ function loadLevel(levelNumber) {
   levelCompleted = false;
   levelCompletionTime = 0;
   vesselLimitWarning = "";
+  mirrorPuzzleSolved = false;
+  mirrorFeedback = "";
   targetWaterLevel = level.targetWaterLevel;
   upperTargetLevel = level.upperTargetLevel;
   lowerTargetLevel = level.lowerTargetLevel;
@@ -603,7 +628,9 @@ function updateGate(deltaSeconds) {
     }
   }
 
-  if (!bothVesselsMatched) {
+  updateMirrorPuzzleFeedback();
+
+  if (!bothVesselsMatched || !mirrorPuzzleSolved) {
     gateHeldClosed = false;
     if (gateStatus !== "closed" && gateStatus !== "locked" && gateStatus !== "closing") {
       gateStatus = "closing";
@@ -613,6 +640,8 @@ function updateGate(deltaSeconds) {
     }
   } else if (
     !gateHeldClosed &&
+    mirrorPuzzleSolved &&
+    bothVesselsMatched &&
     pressureLockTimer <= 0 &&
     (gateStatus === "closed" || gateStatus === "locked")
   ) {
@@ -1222,6 +1251,23 @@ function drawMirrorPanels() {
       );
       context.stroke();
     }
+
+    if (currentLevel === 2 && mirrorPanels.length >= 3) {
+      context.strokeStyle = mirrorPuzzleSolved
+        ? "rgba(184,240,200,0.9)"
+        : "rgba(255,177,74,0.65)";
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(mirrorPanels[0].x, mirrorPanels[0].y);
+      context.quadraticCurveTo(
+        mirrorPanels[2].x,
+        205,
+        mirrorPanels[2].x,
+        mirrorPanels[2].y
+      );
+      context.lineTo(mirrorPanels[1].x, mirrorPanels[1].y);
+      context.stroke();
+    }
     context.restore();
   }
 
@@ -1229,6 +1275,19 @@ function drawMirrorPanels() {
   context.font = "bold 12px Georgia";
   context.textAlign = "center";
   context.fillText(`MIRRORS ${mirrorAngle}deg`, 480, 278);
+
+  if (currentLevel === 2 && mirrorFeedback !== "") {
+    context.fillStyle = mirrorPuzzleSolved
+      ? "rgba(23,63,49,0.94)"
+      : "rgba(93,55,38,0.94)";
+    context.fillRect(390, 292, 180, 24);
+    context.strokeStyle = mirrorPuzzleSolved ? "#b8f0c8" : "#e8bd6a";
+    context.lineWidth = 2;
+    context.strokeRect(390.5, 292.5, 179, 23);
+    context.fillStyle = mirrorPuzzleSolved ? "#d7f7df" : "#f4c95d";
+    context.font = "bold 11px Georgia";
+    context.fillText(mirrorFeedback, 480, 308);
+  }
 }
 
 function drawBellowsMachinery() {
