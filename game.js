@@ -16,6 +16,19 @@ let timer = 0;
 
 let lastFrameTime = 0;
 let levelTimer = 0;
+const heldKeys = new Set();
+const player = {
+  x: 300,
+  y: 398,
+  width: 34,
+  height: 54,
+  speed: 150,
+  facing: 1,
+  moving: false,
+  working: false,
+  workTimer: 0,
+  animationTime: 0,
+};
 
 const levels = [
   {
@@ -42,11 +55,22 @@ function initializeGame() {
   score = 0;
   currentLevel = 1;
   window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
   loadLevel(currentLevel);
   requestAnimationFrame(gameLoop);
 }
 
 function handleKeyDown(event) {
+  const movementKey = [
+    "w", "W", "a", "A", "s", "S", "d", "D",
+    "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+  ].includes(event.key);
+  if (movementKey) {
+    event.preventDefault();
+  }
+
+  heldKeys.add(event.key.toLowerCase());
+
   if (event.key === "r" || event.key === "R") {
     restartGame();
     return;
@@ -68,20 +92,28 @@ function handleKeyDown(event) {
 
   if (event.key === "g" || event.key === "G") {
     gateStatus = gateStatus === "open" ? "closed" : "open";
+    player.workTimer = 0.8;
   }
 
   if (event.key === "m" || event.key === "M") {
     mirrorAngle = mirrorAngle >= 72 ? 0 : mirrorAngle + 18;
+    player.workTimer = 0.8;
   }
 
-  if (event.key === "s" || event.key === "S") {
+  if (event.key === "x" || event.key === "X") {
     switchStatus = switchStatus === "on" ? "off" : "on";
+    player.workTimer = 0.8;
   }
 
-  if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-    const change = event.key === "ArrowUp" ? 1 : -1;
+  if (event.key === "c" || event.key === "C" || event.key === "v" || event.key === "V") {
+    const change = event.key.toLowerCase() === "c" ? 1 : -1;
     charcoalDrafts = Math.max(0, Math.min(3, charcoalDrafts + change));
+    player.workTimer = 0.8;
   }
+}
+
+function handleKeyUp(event) {
+  heldKeys.delete(event.key.toLowerCase());
 }
 
 function loadLevel(levelNumber) {
@@ -100,6 +132,12 @@ function loadLevel(levelNumber) {
   charcoalDrafts = 0;
   timer = level.timeLimit;
   levelTimer = level.timeLimit;
+  player.x = 300;
+  player.y = 398;
+  player.facing = 1;
+  player.moving = false;
+  player.working = false;
+  heldKeys.clear();
   gameState = "playing";
   lastFrameTime = 0;
 }
@@ -111,10 +149,44 @@ function restartGame() {
   }
 }
 
+function updatePlayer(deltaSeconds) {
+  let horizontal = 0;
+  let vertical = 0;
+
+  if (heldKeys.has("a") || heldKeys.has("arrowleft")) horizontal -= 1;
+  if (heldKeys.has("d") || heldKeys.has("arrowright")) horizontal += 1;
+  if (heldKeys.has("w") || heldKeys.has("arrowup")) vertical -= 1;
+  if (heldKeys.has("s") || heldKeys.has("arrowdown")) vertical += 1;
+
+  if (horizontal !== 0 || vertical !== 0) {
+    const length = Math.sqrt(horizontal * horizontal + vertical * vertical);
+    player.x += (horizontal / length) * player.speed * deltaSeconds;
+    player.y += (vertical / length) * player.speed * deltaSeconds;
+    player.moving = true;
+    if (horizontal !== 0) {
+      player.facing = horizontal > 0 ? 1 : -1;
+    }
+  } else {
+    player.moving = false;
+  }
+
+  player.x = Math.max(12, Math.min(canvas.width - player.width - 12, player.x));
+  player.y = Math.max(330, Math.min(canvas.height - player.height - 28, player.y));
+  player.animationTime += deltaSeconds;
+  player.workTimer = Math.max(0, player.workTimer - deltaSeconds);
+  player.working =
+    player.workTimer > 0 ||
+    heldKeys.has("e") ||
+    heldKeys.has(" ") ||
+    heldKeys.has("shift");
+}
+
 function updateGame(deltaSeconds) {
   if (gameState !== "playing") {
     return;
   }
+
+  updatePlayer(deltaSeconds);
 
   timer = Math.max(0, timer - deltaSeconds);
   levelTimer = timer;
@@ -162,6 +234,7 @@ function renderGame() {
   context.fillRect(0, 0, canvas.width, canvas.height);
 
   drawRoom();
+  drawPlayer();
   drawHud();
 }
 
@@ -214,6 +287,78 @@ function drawRoom() {
   context.fillRect(57, 408 - waterHeight, 36, waterHeight);
 }
 
+function drawPlayer() {
+  const idleBob = player.moving ? 0 : Math.sin(player.animationTime * 3) * 1.5;
+  const walkSwing = player.moving ? Math.sin(player.animationTime * 10) * 5 : 0;
+  const workingSwing = player.working
+    ? Math.sin(player.animationTime * 12) * 12
+    : 0;
+  const x = player.x;
+  const y = player.y + idleBob;
+
+  context.save();
+  context.translate(x + player.width / 2, y + player.height / 2);
+  context.scale(player.facing, 1);
+
+  context.fillStyle = "#4a3428";
+  context.beginPath();
+  context.moveTo(-13, -27);
+  context.lineTo(13, -27);
+  context.lineTo(17, -10);
+  context.lineTo(-17, -10);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#17191a";
+  context.beginPath();
+  context.arc(0, -31, 12, Math.PI, 0);
+  context.lineTo(12, -24);
+  context.lineTo(-12, -24);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#d7a16f";
+  context.fillRect(-9, -23, 18, 10);
+  context.fillStyle = "#35231b";
+  context.fillRect(-9, -13, 18, 4);
+
+  context.fillStyle = "#6f4a32";
+  context.fillRect(-15, -9, 30, 24);
+  context.fillStyle = "#a86f43";
+  context.fillRect(-11, 13, 8, 3);
+  context.fillRect(3, 13, 8, 3);
+
+  context.fillStyle = "#202225";
+  context.fillRect(-13, 15, 9, 20);
+  context.fillRect(4, 15, 9, 20);
+  context.fillStyle = "#5d5f61";
+  context.fillRect(-15 - walkSwing, 32, 12, 5);
+  context.fillRect(3 + walkSwing, 32, 12, 5);
+
+  context.strokeStyle = "#d7a16f";
+  context.lineWidth = 6;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(-14, -4);
+  context.lineTo(-20 - walkSwing, 10);
+  context.moveTo(14, -4);
+  context.lineTo(20 + workingSwing, 8);
+  context.stroke();
+
+  if (player.working) {
+    context.save();
+    context.translate(21 + workingSwing, 7);
+    context.rotate(workingSwing * Math.PI / 180);
+    context.fillStyle = "#777a7a";
+    context.fillRect(-3, -10, 6, 18);
+    context.fillStyle = "#1b1c1d";
+    context.fillRect(-9, -13, 18, 7);
+    context.restore();
+  }
+
+  context.restore();
+}
+
 function drawHud() {
   context.fillStyle = "#f6e7c8";
   context.textAlign = "left";
@@ -234,7 +379,7 @@ function drawHud() {
 
   context.font = "14px Georgia";
   context.fillStyle = "#cbb89d";
-  context.fillText("G gate  M mirror  S switch  Up/Down drafts  R restart  1/2 level", 480, 500);
+  context.fillText("WASD/Arrows move  G gate  M mirror  X switch  C/V drafts  R restart", 480, 500);
 
   if (gameState === "failed") {
     drawStatePanel("TIME EXPIRED", "Press R to restart");
