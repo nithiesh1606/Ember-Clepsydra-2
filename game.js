@@ -50,6 +50,8 @@ let playerHeat = 0;
 let playerHealth = 100;
 let hazardWarning = 0;
 let hazardPulse = 0;
+let draftHitCooldown = 0;
+let draftZones = [];
 let tutorialStep = 1;
 let levelCompleted = false;
 let levelCompletionTime = 0;
@@ -429,6 +431,16 @@ function loadLevel(levelNumber) {
   playerHeat = 0;
   playerHealth = 100;
   hazardWarning = 0;
+  draftHitCooldown = 0;
+  draftZones = levelNumber === 2
+    ? [
+        { x: 170, y: 350, width: 44, height: 70, baseX: 170, baseY: 350, speedX: 1.1, speedY: 0.8, phase: 0.2, radius: 22, warning: 1.2 },
+        { x: 290, y: 330, width: 40, height: 82, baseX: 290, baseY: 330, speedX: 0.75, speedY: 1.4, phase: 1.4, radius: 18, warning: 1.8 },
+        { x: 420, y: 320, width: 44, height: 96, baseX: 420, baseY: 320, speedX: 1.7, speedY: 0.55, phase: 2.1, radius: 26, warning: 1.4 },
+        { x: 560, y: 330, width: 40, height: 82, baseX: 560, baseY: 330, speedX: 1.25, speedY: 1.1, phase: 3.2, radius: 22, warning: 2.0 },
+        { x: 720, y: 350, width: 44, height: 70, baseX: 720, baseY: 350, speedX: 0.9, speedY: 1.6, phase: 4.1, radius: 20, warning: 1.6 },
+      ]
+    : [];
   mirrorRotationCount = 0;
   if (levelNumber === 2) {
     mirrorPanels = [
@@ -670,6 +682,7 @@ function playerTouchesHazardZone(zone) {
 function updateDraftHazards(deltaSeconds) {
   hazardPulse += deltaSeconds;
   hazardWarning = Math.max(0, hazardWarning - deltaSeconds);
+  draftHitCooldown = Math.max(0, draftHitCooldown - deltaSeconds);
 
   if (!hazardActive) {
     playerHeat = Math.max(0, playerHeat - 24 * deltaSeconds);
@@ -677,18 +690,31 @@ function updateDraftHazards(deltaSeconds) {
     return;
   }
 
-  const levelTwoOffset =
-    currentLevel === 2 ? Math.sin(hazardPulse * 1.25) * 38 : 0;
-  const zones = [
-    { x: 350 + levelTwoOffset, y: 320, width: 44, height: 96 },
-    { x: 566 - levelTwoOffset, y: 320, width: 44, height: 96 },
-  ];
-  const touching = zones.some(playerTouchesHazardZone);
+  let touching = false;
+  for (const zone of draftZones) {
+    zone.x =
+      zone.baseX +
+      Math.sin(hazardPulse * zone.speedX + zone.phase) * zone.radius;
+    zone.y =
+      zone.baseY +
+      Math.cos(hazardPulse * zone.speedY + zone.phase) * 18;
 
-  if (touching) {
+    const warningCycle =
+      (hazardPulse + zone.phase) % (zone.warning + 2.4);
+    zone.active = warningCycle >= zone.warning;
+    if (zone.active && playerTouchesHazardZone(zone)) {
+      touching = true;
+    }
+  }
+
+  if (touching && draftHitCooldown <= 0) {
     playerHeat = Math.min(100, playerHeat + 38 * deltaSeconds);
-    playerHealth = Math.max(0, playerHealth - 8 * deltaSeconds);
-    hazardWarning = 0.35;
+    playerHealth = Math.max(0, playerHealth - 16);
+    hazardWarning = 0.8;
+    draftHitCooldown = 1.2;
+    player.x = 300;
+    player.y = 398;
+    player.workTimer = 0.8;
   } else {
     playerHeat = Math.max(0, playerHeat - 18 * deltaSeconds);
     playerHealth = Math.min(100, playerHealth + 3 * deltaSeconds);
@@ -949,32 +975,30 @@ function drawDraftHazards() {
     return;
   }
 
-  const zones = [
-    {
-      x: 350 + (currentLevel === 2 ? Math.sin(hazardPulse * 1.25) * 38 : 0),
-      y: 320,
-      width: 44,
-      height: 96,
-    },
-    {
-      x: 566 - (currentLevel === 2 ? Math.sin(hazardPulse * 1.25) * 38 : 0),
-      y: 320,
-      width: 44,
-      height: 96,
-    },
-  ];
+  for (const zone of draftZones) {
+    const warningCycle =
+      (hazardPulse + zone.phase) % (zone.warning + 2.4);
+    zone.active = warningCycle >= zone.warning;
 
-  for (const zone of zones) {
+    context.save();
+    if (zone.active) {
+      context.globalAlpha =
+        0.42 + Math.sin(hazardPulse * 9) * 0.12;
+      context.fillStyle = "#d95a45";
+      context.fillRect(zone.x, zone.y, zone.width, zone.height);
+    } else {
+      context.globalAlpha =
+        0.35 + Math.sin(hazardPulse * 12) * 0.18;
+      context.fillStyle = "#f4c95d";
+      context.fillRect(zone.x, zone.y, zone.width, zone.height);
+    }
+    context.restore();
+
     context.save();
     context.globalAlpha =
-      0.42 + Math.sin(hazardPulse * 7) * 0.12;
-    context.fillStyle = "#d95a45";
-    context.fillRect(zone.x, zone.y, zone.width, zone.height);
-
-    context.globalAlpha =
-      0.55 + Math.sin(hazardPulse * 9 + zone.x) * 0.18;
-    context.fillStyle = "#ef8a3d";
-    for (let band = 0; band < 5; band += 1) {
+      zone.active ? 0.75 : 0.32;
+    context.fillStyle = zone.active ? "#ef8a3d" : "#f4c95d";
+    for (let band = 0; band < 4; band += 1) {
       const bandY =
         zone.y +
         ((hazardPulse * 38 + band * 22) % zone.height);
@@ -998,7 +1022,8 @@ function drawDraftHazards() {
     }
     context.restore();
 
-    context.strokeStyle = "#ffb14a";
+    context.strokeStyle =
+      zone.active ? "#ff5a45" : "#ffcf65";
     context.lineWidth = 3;
     context.setLineDash([8, 6]);
     context.strokeRect(zone.x, zone.y, zone.width, zone.height);
@@ -1009,7 +1034,9 @@ function drawDraftHazards() {
   context.font = "bold 13px Georgia";
   context.textAlign = "center";
   context.fillText(
-    hazardWarning > 0 ? "WARNING: HOT DRAFT!" : "ACTIVE HOT DRAFT ZONES",
+    hazardWarning > 0
+      ? "WARNING: HOT DRAFT - MOVE!"
+      : "LEVEL 2 HOT DRAFT ZONES",
     480,
     300
   );
