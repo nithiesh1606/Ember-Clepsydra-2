@@ -16,6 +16,11 @@ let timer = 0;
 let upperVesselLevel = 100;
 let lowerVesselLevel = 0;
 let siphonStatus = "closed";
+let siphonFlowRate = 1;
+let activationPulse = 0;
+let audioContext = null;
+let displayedUpperLevel = 100;
+let displayedLowerLevel = 0;
 const vesselCapacity = 100;
 let flowPhase = 0;
 
@@ -61,6 +66,7 @@ function initializeGame() {
   currentLevel = 1;
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+  canvas.addEventListener("click", handleCanvasClick);
   loadLevel(currentLevel);
   requestAnimationFrame(gameLoop);
 }
@@ -119,11 +125,85 @@ function handleKeyDown(event) {
   if (event.key === "q" || event.key === "Q") {
     siphonStatus = siphonStatus === "open" ? "closed" : "open";
     player.workTimer = 0.8;
+    triggerSiphonFeedback();
+  }
+
+  if (event.key === "e" || event.key === "E") {
+    toggleSiphon();
+  }
+
+  if (event.key === "[" || event.key === "{") {
+    setSiphonFlowRate(siphonFlowRate - 0.25);
+  }
+
+  if (event.key === "]" || event.key === "}") {
+    setSiphonFlowRate(siphonFlowRate + 0.25);
   }
 }
 
 function handleKeyUp(event) {
   heldKeys.delete(event.key.toLowerCase());
+}
+
+function handleCanvasClick(event) {
+  if (gameState !== "playing") {
+    return;
+  }
+
+  const bounds = canvas.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) * (canvas.width / bounds.width);
+  const y = (event.clientY - bounds.top) * (canvas.height / bounds.height);
+
+  if (x >= 718 && x <= 764 && y >= 264 && y <= 282) {
+    toggleSiphon();
+  } else if (x >= 700 && x <= 728 && y >= 286 && y <= 314) {
+    setSiphonFlowRate(siphonFlowRate - 0.25);
+  } else if (x >= 754 && x <= 782 && y >= 286 && y <= 314) {
+    setSiphonFlowRate(siphonFlowRate + 0.25);
+  }
+}
+
+function toggleSiphon() {
+  siphonStatus = siphonStatus === "open" ? "closed" : "open";
+  player.workTimer = 0.8;
+  triggerSiphonFeedback();
+}
+
+function setSiphonFlowRate(nextRate) {
+  siphonFlowRate = Math.max(0.25, Math.min(3, nextRate));
+  activationPulse = 0.25;
+  player.workTimer = 0.8;
+}
+
+function triggerSiphonFeedback() {
+  activationPulse = 0.8;
+  player.workTimer = 0.8;
+
+  try {
+    audioContext = audioContext || new AudioContext();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(
+      siphonStatus === "open" ? 220 : 150,
+      audioContext.currentTime
+    );
+    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(
+      0.08,
+      audioContext.currentTime + 0.02
+    );
+    gain.gain.exponentialRampToValueAtTime(
+      0.0001,
+      audioContext.currentTime + 0.18
+    );
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + 0.2);
+  } catch (error) {
+    activationPulse = 0.8;
+  }
 }
 
 function loadLevel(levelNumber) {
@@ -137,7 +217,11 @@ function loadLevel(levelNumber) {
   waterLevel = 20;
   upperVesselLevel = 100;
   lowerVesselLevel = 0;
+  displayedUpperLevel = 100;
+  displayedLowerLevel = 0;
   siphonStatus = "closed";
+  siphonFlowRate = 1;
+  activationPulse = 0;
   flowPhase = 0;
   targetWaterLevel = level.targetWaterLevel;
   gateStatus = "closed";
@@ -167,7 +251,8 @@ function updateClepsydra(deltaSeconds) {
   if (siphonStatus === "open") {
     const heatBoost = switchStatus === "on" ? 1.25 : 1;
     const draftBoost = 1 + charcoalDrafts * 0.12;
-    const transfer = 4.5 * heatBoost * draftBoost * deltaSeconds;
+    const transfer =
+      4.5 * siphonFlowRate * heatBoost * draftBoost * deltaSeconds;
     const availableUpper = upperVesselLevel;
     const availableLower = vesselCapacity - lowerVesselLevel;
     const actualTransfer = Math.min(transfer, availableUpper, availableLower);
@@ -179,8 +264,17 @@ function updateClepsydra(deltaSeconds) {
     );
   }
 
+  const smoothing = 1 - Math.pow(0.001, deltaSeconds);
+  displayedUpperLevel +=
+    (upperVesselLevel - displayedUpperLevel) * smoothing;
+  displayedLowerLevel +=
+    (lowerVesselLevel - displayedLowerLevel) * smoothing;
+
   waterLevel = upperVesselLevel;
-  flowPhase += deltaSeconds * (siphonStatus === "open" ? 5 : 0);
+  flowPhase +=
+    deltaSeconds *
+    (siphonStatus === "open" ? 5 * siphonFlowRate : 0);
+  activationPulse = Math.max(0, activationPulse - deltaSeconds);
 }
 
 function updatePlayer(deltaSeconds) {
@@ -453,8 +547,8 @@ function drawBellowsMachinery() {
 }
 
 function drawClepsydra() {
-  drawVesselNode(700, 132, 82, 112, upperVesselLevel, "UPPER");
-  drawVesselNode(700, 302, 82, 112, lowerVesselLevel, "LOWER");
+  drawVesselNode(700, 132, 82, 112, displayedUpperLevel, "UPPER");
+  drawVesselNode(700, 302, 82, 112, displayedLowerLevel, "LOWER");
 
   context.strokeStyle = "#555e61";
   context.lineWidth = 12;
@@ -476,6 +570,24 @@ function drawClepsydra() {
   context.font = "bold 11px Georgia";
   context.textAlign = "center";
   context.fillText(siphonStatus === "open" ? "Q  FLOW" : "Q  DRIP", 741, 277);
+
+  context.fillStyle = "#303334";
+  context.fillRect(700, 286, 28, 28);
+  context.fillRect(754, 286, 28, 28);
+  context.fillStyle = "#c7b58d";
+  context.font = "bold 20px Georgia";
+  context.fillText("-", 714, 307);
+  context.fillText("+", 768, 307);
+
+  if (activationPulse > 0) {
+    context.strokeStyle = siphonStatus === "open"
+      ? `rgba(127, 195, 184, ${activationPulse})`
+      : `rgba(223, 178, 112, ${activationPulse})`;
+    context.lineWidth = 4;
+    context.beginPath();
+    context.arc(741, 273, 30 + (0.8 - activationPulse) * 18, 0, Math.PI * 2);
+    context.stroke();
+  }
 
   drawFlowAnimation();
 }
@@ -712,6 +824,11 @@ function drawHud() {
   context.fillText(`Gate: ${gateStatus}`, 24, 470);
   context.fillText(`Mirror: ${mirrorAngle}deg`, 24, 496);
   context.fillText(`Switch: ${switchStatus}`, 24, 522);
+  context.fillText(
+    `Siphon: ${siphonStatus}  Flow: ${siphonFlowRate.toFixed(2)}x`,
+    24,
+    548
+  );
 
   context.textAlign = "right";
   context.fillText(`Drafts: ${charcoalDrafts}`, 936, 470);
@@ -721,7 +838,7 @@ function drawHud() {
 
   context.font = "14px Georgia";
   context.fillStyle = "#cbb89d";
-  context.fillText("WASD/Arrows move  G gate  M mirror  X switch  Q siphon  C/V drafts  R restart", 480, 500);
+  context.fillText("WASD move  G gate  M mirror  X switch  E/Q siphon  +/- flow  C/V drafts  R restart", 480, 500);
 
   if (gameState === "failed") {
     drawStatePanel("TIME EXPIRED", "Press R to restart");
