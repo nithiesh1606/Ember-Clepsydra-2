@@ -21,6 +21,11 @@ let activationPulse = 0;
 let audioContext = null;
 let displayedUpperLevel = 100;
 let displayedLowerLevel = 0;
+let upperTargetLevel = 35;
+let lowerTargetLevel = 65;
+let upperVesselMatched = false;
+let lowerVesselMatched = false;
+let bothVesselsMatched = false;
 const vesselCapacity = 100;
 let flowPhase = 0;
 
@@ -44,6 +49,8 @@ const levels = [
   {
     name: "The Cinder Gate",
     targetWaterLevel: 65,
+    upperTargetLevel: 35,
+    lowerTargetLevel: 65,
     requiredGateStatus: "open",
     requiredMirrorAngle: 45,
     requiredSwitchStatus: "on",
@@ -53,6 +60,8 @@ const levels = [
   {
     name: "The Hearth Vault",
     targetWaterLevel: 82,
+    upperTargetLevel: 18,
+    lowerTargetLevel: 82,
     requiredGateStatus: "open",
     requiredMirrorAngle: 72,
     requiredSwitchStatus: "on",
@@ -102,7 +111,12 @@ function handleKeyDown(event) {
   }
 
   if (event.key === "g" || event.key === "G") {
-    gateStatus = gateStatus === "open" ? "closed" : "open";
+    if (bothVesselsMatched) {
+      gateStatus = gateStatus === "open" ? "closed" : "open";
+    } else {
+      gateStatus = "closed";
+      activationPulse = 0.6;
+    }
     player.workTimer = 0.8;
   }
 
@@ -223,7 +237,12 @@ function loadLevel(levelNumber) {
   siphonFlowRate = 1;
   activationPulse = 0;
   flowPhase = 0;
+  upperVesselMatched = false;
+  lowerVesselMatched = false;
+  bothVesselsMatched = false;
   targetWaterLevel = level.targetWaterLevel;
+  upperTargetLevel = level.upperTargetLevel;
+  lowerTargetLevel = level.lowerTargetLevel;
   gateStatus = "closed";
   mirrorAngle = 0;
   switchStatus = "off";
@@ -275,6 +294,16 @@ function updateClepsydra(deltaSeconds) {
     deltaSeconds *
     (siphonStatus === "open" ? 5 * siphonFlowRate : 0);
   activationPulse = Math.max(0, activationPulse - deltaSeconds);
+
+  upperVesselMatched =
+    Math.abs(displayedUpperLevel - upperTargetLevel) <= 3;
+  lowerVesselMatched =
+    Math.abs(displayedLowerLevel - lowerTargetLevel) <= 3;
+  bothVesselsMatched = upperVesselMatched && lowerVesselMatched;
+
+  if (!bothVesselsMatched) {
+    gateStatus = "closed";
+  }
 }
 
 function updatePlayer(deltaSeconds) {
@@ -327,7 +356,7 @@ function updateGame(deltaSeconds) {
     mirrorAngle === level.requiredMirrorAngle &&
     switchStatus === level.requiredSwitchStatus &&
     charcoalDrafts === level.requiredCharcoalDrafts &&
-    Math.abs(waterLevel - targetWaterLevel) <= 3;
+    bothVesselsMatched;
 
   if (isConfigured) {
     score += Math.max(100, Math.round(timer * 10));
@@ -547,8 +576,26 @@ function drawBellowsMachinery() {
 }
 
 function drawClepsydra() {
-  drawVesselNode(700, 132, 82, 112, displayedUpperLevel, "UPPER");
-  drawVesselNode(700, 302, 82, 112, displayedLowerLevel, "LOWER");
+  drawVesselNode(
+    700,
+    132,
+    82,
+    112,
+    displayedUpperLevel,
+    upperTargetLevel,
+    upperVesselMatched,
+    "UPPER"
+  );
+  drawVesselNode(
+    700,
+    302,
+    82,
+    112,
+    displayedLowerLevel,
+    lowerTargetLevel,
+    lowerVesselMatched,
+    "LOWER"
+  );
 
   context.strokeStyle = "#555e61";
   context.lineWidth = 12;
@@ -589,12 +636,29 @@ function drawClepsydra() {
     context.stroke();
   }
 
+  if (bothVesselsMatched) {
+    context.fillStyle = "#173f31";
+    context.fillRect(666, 98, 150, 28);
+    context.strokeStyle = "#b8f0c8";
+    context.lineWidth = 2;
+    context.strokeRect(666, 98, 150, 28);
+    context.fillStyle = "#d7f7df";
+    context.font = "bold 13px Georgia";
+    context.textAlign = "center";
+    context.fillText("VESSELS MATCHED", 741, 117);
+  }
+
   drawFlowAnimation();
 }
 
-function drawVesselNode(x, y, width, height, level, label) {
-  context.fillStyle = "#202325";
+function drawVesselNode(x, y, width, height, level, targetLevel, matched, label) {
+  context.fillStyle = matched ? "#8dc9a4" : "#202325";
   context.fillRect(x - 6, y - 6, width + 12, height + 12);
+  if (matched) {
+    context.strokeStyle = "#b8f0c8";
+    context.lineWidth = 4;
+    context.strokeRect(x - 9, y - 9, width + 18, height + 18);
+  }
   context.fillStyle = "#5d6868";
   context.fillRect(x, y, width, height);
 
@@ -628,6 +692,22 @@ function drawVesselNode(x, y, width, height, level, label) {
   context.font = "12px Georgia";
   context.fillStyle = "#f0dfb7";
   context.fillText(`${Math.round(clampedLevel)}%`, x + width - 4, y + 18);
+
+  const targetY =
+    y + height - 8 - ((height - 16) * targetLevel) / vesselCapacity;
+  context.strokeStyle = matched ? "#b8f0c8" : "#e8bd6a";
+  context.lineWidth = matched ? 3 : 2;
+  context.setLineDash([5, 4]);
+  context.beginPath();
+  context.moveTo(x + 4, targetY);
+  context.lineTo(x + width - 4, targetY);
+  context.stroke();
+  context.setLineDash([]);
+
+  context.textAlign = "left";
+  context.font = "bold 10px Georgia";
+  context.fillStyle = matched ? "#b8f0c8" : "#e8bd6a";
+  context.fillText(`TARGET ${targetLevel}%`, x + 4, y + height - 2);
 
   context.fillStyle = "#1a1c1d";
   context.fillRect(x - 12, y + 2, 5, height - 4);
@@ -717,6 +797,14 @@ function drawGateStructure() {
   context.font = "bold 12px Georgia";
   context.textAlign = "center";
   context.fillText(`GATE: ${gateStatus.toUpper ? gateStatus.toUpper() : gateStatus}`, 480, 166);
+
+  context.fillStyle = bothVesselsMatched ? "#b8f0c8" : "#cf9a72";
+  context.font = "bold 11px Georgia";
+  context.fillText(
+    bothVesselsMatched ? "GATE RELEASE READY" : "GATE LOCKED",
+    480,
+    182
+  );
 }
 
 function drawStoneFloor() {
@@ -827,6 +915,11 @@ function drawHud() {
   context.fillText(
     `Siphon: ${siphonStatus}  Flow: ${siphonFlowRate.toFixed(2)}x`,
     24,
+    548
+  );
+  context.fillText(
+    `Targets: U ${upperTargetLevel}% ${upperVesselMatched ? "OK" : "--"}  L ${lowerTargetLevel}% ${lowerVesselMatched ? "OK" : "--"}`,
+    936,
     548
   );
 
