@@ -149,6 +149,14 @@ function handleKeyDown(event) {
     return;
   }
 
+  if (
+    gameState === "level2-complete" &&
+    (event.key === "r" || event.key === "R")
+  ) {
+    loadLevel(2);
+    return;
+  }
+
   if (event.key === "1") {
     loadLevel(1);
     return;
@@ -307,6 +315,13 @@ function handleCanvasClick(event) {
     if (x >= 330 && x <= 450 && y >= 300 && y <= 350) {
       restartGame();
     } else if (x >= 510 && x <= 630 && y >= 300 && y <= 350) {
+      loadLevel(2);
+    }
+    return;
+  }
+
+  if (gameState === "level2-complete") {
+    if (x >= 420 && x <= 540 && y >= 300 && y <= 350) {
       loadLevel(2);
     }
     return;
@@ -805,17 +820,22 @@ function updateGame(deltaSeconds) {
     mirrorAngle === level.requiredMirrorAngle &&
     switchStatus === level.requiredSwitchStatus &&
     charcoalDrafts === level.requiredCharcoalDrafts &&
-    bothVesselsMatched;
+    bothVesselsMatched &&
+    mirrorPuzzleSolved;
 
   if (isConfigured) {
     if (!levelCompleted) {
       levelCompletionTime = level.timeLimit - timer;
       levelCompletionScore =
-        score + Math.max(100, Math.round(timer * 10));
+        score +
+        Math.max(100, Math.round(timer * 10)) +
+        Math.round(playerHealth * 5);
       score = levelCompletionScore;
       levelCompleted = true;
       gameState =
-        currentLevel === 1 ? "level1-complete" : "completed";
+        currentLevel === 1
+          ? "level1-complete"
+          : "level2-complete";
     }
   } else if (timer <= 0) {
     gameState = "failed";
@@ -1936,8 +1956,10 @@ function drawHud() {
     );
   } else if (gameState === "level1-complete") {
     drawLevelOneCompletion();
+  } else if (gameState === "level2-complete") {
+    drawLevelTwoVictory();
   } else if (gameState === "completed") {
-    drawStatePanel("HEARTH STABILIZED", `Final Score: ${score}`);
+    drawLevelTwoVictory();
   }
 }
 
@@ -1984,6 +2006,52 @@ function drawLevelOneCompletion() {
   context.fillStyle = "#c7b58d";
   context.font = "11px Georgia";
   context.fillText("R Replay  |  N Next Level", 480, 375);
+}
+
+function drawLevelTwoVictory() {
+  context.fillStyle = "rgba(10, 9, 9, 0.90)";
+  context.fillRect(190, 140, 580, 260);
+  context.strokeStyle = "#e8bd6a";
+  context.lineWidth = 4;
+  context.strokeRect(190.5, 140.5, 579, 259);
+
+  context.textAlign = "center";
+  context.fillStyle = "#f4c95d";
+  context.font = "bold 34px Georgia";
+  context.fillText("LEVEL 2 VICTORY", 480, 200);
+
+  context.fillStyle = "#f6e7c8";
+  context.font = "18px Georgia";
+  context.fillText("The Burning Bellows Chamber", 480, 238);
+  context.font = "16px Georgia";
+  context.fillText(
+    `Completion Time: ${levelCompletionTime.toFixed(1)}s`,
+    480,
+    274
+  );
+  context.fillText(
+    `Final Score: ${levelCompletionScore}`,
+    480,
+    302
+  );
+  context.fillText(
+    `Player Health: ${Math.round(playerHealth)}%`,
+    480,
+    328
+  );
+
+  context.fillStyle = "#303334";
+  context.fillRect(420, 300, 120, 50);
+  context.strokeStyle = "#b8f0c8";
+  context.lineWidth = 2;
+  context.strokeRect(420.5, 300.5, 119, 49);
+  context.fillStyle = "#d7f7df";
+  context.font = "bold 14px Georgia";
+  context.fillText("PLAY AGAIN", 480, 331);
+
+  context.fillStyle = "#c7b58d";
+  context.font = "11px Georgia";
+  context.fillText("R or click Play Again", 480, 372);
 }
 
 function drawStatePanel(title, subtitle) {
