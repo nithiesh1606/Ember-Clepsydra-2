@@ -13,6 +13,11 @@ let switchStatus = "off";
 let charcoalDrafts = 0;
 let score = 0;
 let timer = 0;
+let upperVesselLevel = 100;
+let lowerVesselLevel = 0;
+let siphonStatus = "closed";
+const vesselCapacity = 100;
+let flowPhase = 0;
 
 let lastFrameTime = 0;
 let levelTimer = 0;
@@ -110,6 +115,11 @@ function handleKeyDown(event) {
     charcoalDrafts = Math.max(0, Math.min(3, charcoalDrafts + change));
     player.workTimer = 0.8;
   }
+
+  if (event.key === "q" || event.key === "Q") {
+    siphonStatus = siphonStatus === "open" ? "closed" : "open";
+    player.workTimer = 0.8;
+  }
 }
 
 function handleKeyUp(event) {
@@ -125,6 +135,10 @@ function loadLevel(levelNumber) {
   const level = levels[currentLevel - 1];
 
   waterLevel = 20;
+  upperVesselLevel = 100;
+  lowerVesselLevel = 0;
+  siphonStatus = "closed";
+  flowPhase = 0;
   targetWaterLevel = level.targetWaterLevel;
   gateStatus = "closed";
   mirrorAngle = 0;
@@ -147,6 +161,26 @@ function restartGame() {
   if (currentLevel === 1) {
     score = 0;
   }
+}
+
+function updateClepsydra(deltaSeconds) {
+  if (siphonStatus === "open") {
+    const heatBoost = switchStatus === "on" ? 1.25 : 1;
+    const draftBoost = 1 + charcoalDrafts * 0.12;
+    const transfer = 4.5 * heatBoost * draftBoost * deltaSeconds;
+    const availableUpper = upperVesselLevel;
+    const availableLower = vesselCapacity - lowerVesselLevel;
+    const actualTransfer = Math.min(transfer, availableUpper, availableLower);
+
+    upperVesselLevel = Math.max(0, upperVesselLevel - actualTransfer);
+    lowerVesselLevel = Math.min(
+      vesselCapacity,
+      lowerVesselLevel + actualTransfer
+    );
+  }
+
+  waterLevel = upperVesselLevel;
+  flowPhase += deltaSeconds * (siphonStatus === "open" ? 5 : 0);
 }
 
 function updatePlayer(deltaSeconds) {
@@ -187,23 +221,12 @@ function updateGame(deltaSeconds) {
   }
 
   updatePlayer(deltaSeconds);
+  updateClepsydra(deltaSeconds);
 
   timer = Math.max(0, timer - deltaSeconds);
   levelTimer = timer;
 
   const level = levels[currentLevel - 1];
-  let waterChange = 0;
-
-  if (gateStatus === "open") {
-    waterChange += 2.4;
-  }
-
-  if (switchStatus === "on") {
-    waterChange -= 0.8;
-  }
-
-  waterChange += charcoalDrafts * 0.9;
-  waterLevel = Math.max(0, Math.min(100, waterLevel + waterChange * deltaSeconds));
 
   const isConfigured =
     gateStatus === level.requiredGateStatus &&
@@ -430,42 +453,106 @@ function drawBellowsMachinery() {
 }
 
 function drawClepsydra() {
-  context.fillStyle = "#6f7271";
-  context.fillRect(760, 174, 8, 178);
-  context.fillRect(706, 174, 116, 8);
+  drawVesselNode(700, 132, 82, 112, upperVesselLevel, "UPPER");
+  drawVesselNode(700, 302, 82, 112, lowerVesselLevel, "LOWER");
 
-  context.strokeStyle = "#a0a49e";
-  context.lineWidth = 3;
+  context.strokeStyle = "#555e61";
+  context.lineWidth = 12;
   context.beginPath();
-  context.arc(764, 230, 46, 0, Math.PI * 2);
+  context.moveTo(741, 244);
+  context.quadraticCurveTo(820, 278, 741, 302);
   context.stroke();
 
-  context.save();
-  context.translate(764, 230);
-  context.rotate(mirrorAngle * Math.PI / 180);
-  context.fillStyle = "#cbd1c8";
-  context.fillRect(-4, -38, 8, 76);
-  context.restore();
-
-  context.fillStyle = "#5a3326";
+  context.strokeStyle = "#9dc7cb";
+  context.lineWidth = 3;
   context.beginPath();
-  context.moveTo(744, 276);
-  context.lineTo(784, 276);
-  context.lineTo(796, 340);
-  context.lineTo(732, 340);
-  context.closePath();
-  context.fill();
+  context.moveTo(741, 244);
+  context.quadraticCurveTo(820, 278, 741, 302);
+  context.stroke();
 
-  context.fillStyle = "#c5ddd9";
-  const waterHeight = (waterLevel / 100) * 58;
-  context.fillRect(736, 338 - waterHeight, 56, waterHeight);
-  context.fillStyle = "#7aaeb1";
-  context.fillRect(736, 338 - waterHeight, 56, 4);
+  context.fillStyle = siphonStatus === "open" ? "#7fc3b8" : "#5b4e43";
+  context.fillRect(718, 264, 46, 18);
+  context.fillStyle = "#d7c29a";
+  context.font = "bold 11px Georgia";
+  context.textAlign = "center";
+  context.fillText(siphonStatus === "open" ? "Q  FLOW" : "Q  DRIP", 741, 277);
 
-  context.fillStyle = "#b18b5d";
+  drawFlowAnimation();
+}
+
+function drawVesselNode(x, y, width, height, level, label) {
+  context.fillStyle = "#202325";
+  context.fillRect(x - 6, y - 6, width + 12, height + 12);
+  context.fillStyle = "#5d6868";
+  context.fillRect(x, y, width, height);
+
+  context.fillStyle = "#11181a";
+  context.fillRect(x + 8, y + 8, width - 16, height - 16);
+
+  const clampedLevel = Math.max(0, Math.min(vesselCapacity, level));
+  const waterHeight = ((height - 16) * clampedLevel) / vesselCapacity;
+  context.fillStyle = "#68bdc8";
+  context.fillRect(
+    x + 8,
+    y + height - 8 - waterHeight,
+    width - 16,
+    waterHeight
+  );
+
+  context.fillStyle = "#9ce0df";
+  context.fillRect(
+    x + 8,
+    y + height - 10 - waterHeight,
+    width - 16,
+    3
+  );
+
+  context.fillStyle = "#c7b58d";
   context.font = "bold 12px Georgia";
   context.textAlign = "center";
-  context.fillText("CLEPSYDRA", 764, 356);
+  context.fillText(label, x + width / 2, y - 12);
+
+  context.textAlign = "right";
+  context.font = "12px Georgia";
+  context.fillStyle = "#f0dfb7";
+  context.fillText(`${Math.round(clampedLevel)}%`, x + width - 4, y + 18);
+
+  context.fillStyle = "#1a1c1d";
+  context.fillRect(x - 12, y + 2, 5, height - 4);
+  context.fillRect(x + width + 7, y + 2, 5, height - 4);
+
+  context.strokeStyle = "#a0a49e";
+  context.lineWidth = 2;
+  for (let mark = 25; mark < 100; mark += 25) {
+    const markerY = y + height - 8 - ((height - 16) * mark) / vesselCapacity;
+    context.beginPath();
+    context.moveTo(x - 8, markerY);
+    context.lineTo(x - 3, markerY);
+    context.moveTo(x + width + 3, markerY);
+    context.lineTo(x + width + 8, markerY);
+    context.stroke();
+  }
+}
+
+function drawFlowAnimation() {
+  if (siphonStatus !== "open" || upperVesselLevel <= 0 || lowerVesselLevel >= vesselCapacity) {
+    return;
+  }
+
+  context.fillStyle = "#9ce0df";
+  for (let droplet = 0; droplet < 5; droplet += 1) {
+    const progress = (flowPhase + droplet * 0.24) % 1;
+    const x = 741 + Math.sin(progress * Math.PI) * 38;
+    const y = 244 + progress * 58;
+    context.beginPath();
+    context.arc(x, y, 3 + Math.sin(progress * Math.PI) * 2, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  context.fillStyle = "rgba(156, 224, 223, 0.28)";
+  context.beginPath();
+  context.arc(741, 298, 18 + Math.sin(flowPhase * 8) * 4, 0, Math.PI * 2);
+  context.fill();
 }
 
 function drawWaterContainers() {
@@ -634,7 +721,7 @@ function drawHud() {
 
   context.font = "14px Georgia";
   context.fillStyle = "#cbb89d";
-  context.fillText("WASD/Arrows move  G gate  M mirror  X switch  C/V drafts  R restart", 480, 500);
+  context.fillText("WASD/Arrows move  G gate  M mirror  X switch  Q siphon  C/V drafts  R restart", 480, 500);
 
   if (gameState === "failed") {
     drawStatePanel("TIME EXPIRED", "Press R to restart");
