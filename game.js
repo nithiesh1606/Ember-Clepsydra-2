@@ -681,6 +681,52 @@ function updateGate(deltaSeconds) {
   }
 }
 
+function rectanglesOverlap(a, b) {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+function getSolidCollisionAreas() {
+  const areas = [
+    { x: 42, y: 330, width: 34, height: 70, name: "wall-support" },
+    { x: 884, y: 330, width: 34, height: 70, name: "wall-support" },
+    { x: 136, y: 286, width: 164, height: 150, name: "bellows" },
+    { x: 358, y: 188, width: 244, height: 238, name: "furnace" },
+    { x: 688, y: 132, width: 94, height: 282, name: "clepsydra" },
+    { x: 50, y: 342, width: 64, height: 74, name: "water-container" },
+    { x: 620, y: 344, width: 58, height: 74, name: "water-container" },
+  ];
+
+  if (gateStatus !== "open" && gateProgress < 0.98) {
+    areas.push({
+      x: 326,
+      y: 330,
+      width: 308,
+      height: 96,
+      name: "locked-gate",
+    });
+  }
+
+  return areas;
+}
+
+function collidesWithSolidArea(character) {
+  const characterBounds = {
+    x: character.x,
+    y: character.y,
+    width: character.width,
+    height: character.height,
+  };
+
+  return getSolidCollisionAreas().some((area) =>
+    rectanglesOverlap(characterBounds, area)
+  );
+}
+
 function updatePlayer(deltaSeconds) {
   let horizontal = 0;
   let vertical = 0;
@@ -692,8 +738,17 @@ function updatePlayer(deltaSeconds) {
 
   if (horizontal !== 0 || vertical !== 0) {
     const length = Math.sqrt(horizontal * horizontal + vertical * vertical);
+    const oldX = player.x;
+    const oldY = player.y;
     player.x += (horizontal / length) * player.speed * deltaSeconds;
+    if (collidesWithSolidArea(player)) {
+      player.x = oldX;
+    }
+
     player.y += (vertical / length) * player.speed * deltaSeconds;
+    if (collidesWithSolidArea(player)) {
+      player.y = oldY;
+    }
     player.moving = true;
     if (horizontal !== 0) {
       player.facing = horizontal > 0 ? 1 : -1;
