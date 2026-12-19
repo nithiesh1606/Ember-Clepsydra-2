@@ -65,6 +65,9 @@ let ambienceOscillator = null;
 let ambienceGain = null;
 let dripTimer = 0;
 let previousGameState = "playing";
+let menuPanel = "main";
+let isPaused = false;
+let levelTransition = 0;
 let hazardToneCooldown = 0;
 
 let lastFrameTime = 0;
@@ -213,6 +216,8 @@ function toggleMute() {
 function initializeGame() {
   score = 0;
   currentLevel = 1;
+  gameState = "main-menu";
+  menuPanel = "main";
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
   canvas.addEventListener("click", handleCanvasClick);
@@ -234,6 +239,15 @@ function handleKeyDown(event) {
   }
 
   heldKeys.add(event.key.toLowerCase());
+
+  if (event.key === "Escape" || event.key === "p" || event.key === "P") {
+    if (gameState === "playing") {
+      isPaused = true;
+    } else if (isPaused) {
+      isPaused = false;
+    }
+    return;
+  }
 
   if (event.key === "r" || event.key === "R") {
     restartGame();
@@ -445,12 +459,35 @@ function handleCanvasClick(event) {
   }
 
   if (gameState === "main-menu") {
-    if (x >= 330 && x <= 450 && y >= 300 && y <= 350) {
-      loadLevel(1);
-    } else if (x >= 510 && x <= 630 && y >= 300 && y <= 350) {
-      loadLevel(2);
+    if (menuPanel === "main") {
+      if (x >= 390 && x <= 570 && y >= 170 && y <= 224) loadLevel(1);
+      if (x >= 390 && x <= 570 && y >= 238 && y <= 292) menuPanel = "levels";
+      if (x >= 390 && x <= 570 && y >= 306 && y <= 360) menuPanel = "instructions";
+    } else if (menuPanel === "levels") {
+      if (x >= 290 && x <= 440 && y >= 310 && y <= 354) loadLevel(1);
+      if (x >= 520 && x <= 670 && y >= 310 && y <= 354) loadLevel(2);
+    }
+
+    if (x >= 270 && x <= 395 && y >= 396 && y <= 440) {
+      menuPanel = "settings";
+      toggleMute();
+    } else if (x >= 418 && x <= 543 && y >= 396 && y <= 440) {
+      menuPanel = "credits";
+    } else if (x >= 566 && x <= 691 && y >= 396 && y <= 440) {
+      menuPanel = menuPanel === "main" ? "levels" : "main";
     }
     return;
+  }
+
+  if (gameState === "playing") {
+    if (isPaused) {
+      if (x >= 390 && x <= 570 && y >= 300 && y <= 350) isPaused = false;
+      if (x >= 390 && x <= 570 && y >= 360 && y <= 410) restartGame();
+      if (x >= 390 && x <= 570 && y >= 420 && y <= 470) openMainMenu();
+      return;
+    }
+    if (x >= 820 && x <= 874 && y >= 10 && y <= 54) isPaused = true;
+    if (x >= 748 && x <= 812 && y >= 10 && y <= 54) restartGame();
   }
 
   if (gameState !== "playing") {
@@ -534,6 +571,7 @@ function loadLevel(levelNumber) {
 
   currentLevel = levelNumber;
   const level = levels[currentLevel - 1];
+  levelTransition = 1;
 
   waterLevel = 20;
   upperVesselLevel = 100;
@@ -632,6 +670,7 @@ function endLevelDefeat(reason) {
 
 function openMainMenu() {
   gameState = "main-menu";
+  menuPanel = "main";
   heldKeys.clear();
   siphonStatus = "closed";
   gateStatus = "locked";
@@ -983,6 +1022,13 @@ function updateDraftHazards(deltaSeconds) {
 }
 
 function updateGame(deltaSeconds) {
+  if (levelTransition > 0) {
+    levelTransition = Math.max(0, levelTransition - deltaSeconds);
+  }
+  if (isPaused) {
+    stopFurnaceAmbience();
+    return;
+  }
   if (
     gameState !== "playing" ||
     gameState === "failed" ||
@@ -1049,6 +1095,9 @@ function renderGame() {
   }
   drawPlayer();
   drawHud();
+  drawLevelTransition();
+  drawObjectiveNotification();
+  drawPauseOverlay();
 }
 
 function drawRoom() {
@@ -2014,8 +2063,74 @@ function drawHudText(text, x, y, color, size, align = "left") {
   context.fillText(text, x, y);
 }
 
+function drawPauseOverlay() {
+  if (!isPaused) {
+    return;
+  }
+  context.fillStyle = "rgba(8, 9, 10, 0.82)";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.textAlign = "center";
+  context.fillStyle = "#f6e7c8";
+  context.font = "bold 34px Georgia";
+  context.fillText("GAME PAUSED", 480, 250);
+
+  drawMenuButton(390, 300, 180, 50, "RESUME", "#303334");
+  drawMenuButton(390, 360, 180, 50, "RESTART LEVEL", "#303334");
+  drawMenuButton(390, 420, 180, 50, "MAIN MENU", "#303334");
+  context.fillStyle = "#c7b58d";
+  context.font = "11px Georgia";
+  context.fillText("Press P or Escape to resume", 480, 490);
+}
+
+function drawObjectiveNotification() {
+  if (gameState !== "playing" || isPaused) {
+    return;
+  }
+  const level = levels[currentLevel - 1];
+  const text =
+    currentLevel === 1
+      ? "OBJECTIVE  Match vessels 35% / 65%, align the mirror, open the gate"
+      : "OBJECTIVE  Match 28% / 72%, align mirrors to 270deg, avoid hazards";
+
+  context.fillStyle = "rgba(23,25,26,0.88)";
+  context.fillRect(290, 78, 380, 34);
+  context.strokeStyle = "#c7b58d";
+  context.lineWidth = 1;
+  context.strokeRect(290.5, 78.5, 379, 33);
+  context.fillStyle = "#f6e7c8";
+  context.textAlign = "center";
+  context.font = "bold 10px Georgia";
+  context.fillText(text, 480, 100);
+}
+
+function drawLevelTransition() {
+  if (levelTransition <= 0) {
+    return;
+  }
+  const alpha = Math.min(1, levelTransition);
+  context.fillStyle = `rgba(10, 12, 12, ${alpha * 0.78})`;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#f6e7c8";
+  context.textAlign = "center";
+  context.font = "bold 24px Georgia";
+  context.fillText(
+    `LEVEL ${currentLevel}`,
+    480,
+    248
+  );
+  context.fillStyle = "#e8bd6a";
+  context.font = "16px Georgia";
+  context.fillText(levels[currentLevel - 1].name, 480, 278);
+}
+
 function drawHud() {
   const level = levels[currentLevel - 1];
+  drawHudPanel(748, 10, 64, 52, "#17191a");
+  drawHudText("RESTART", 760, 28, "#b18b5d", "9px");
+  drawHudText("R", 760, 49, "#f6e7c8", "12px");
+  drawHudPanel(820, 10, 54, 52, "#17191a");
+  drawHudText("PAUSE", 832, 28, "#b18b5d", "9px");
+  drawHudText("P", 832, 49, "#f6e7c8", "12px");
   drawHudPanel(884, 10, 60, 52, "#17191a");
   drawHudText("AUDIO", 896, 28, "#b18b5d", "9px");
   drawHudText(
@@ -2296,34 +2411,110 @@ function drawDefeatScreen() {
   context.fillText("R Restart  |  M Main Menu", 480, 375);
 }
 
+function drawMenuButton(x, y, width, height, label, fill) {
+  context.fillStyle = fill;
+  context.fillRect(x, y, width, height);
+  context.strokeStyle = "#c7b58d";
+  context.lineWidth = 2;
+  context.strokeRect(x + 1, y + 1, width - 2, height - 2);
+  context.fillStyle = "#f6e7c8";
+  context.textAlign = "center";
+  context.font = "bold 13px Georgia";
+  context.fillText(label, x + width / 2, y + height / 2 + 5);
+}
+
+function drawMenuInfoPanel(title, lines) {
+  context.fillStyle = "rgba(26,27,28,0.94)";
+  context.fillRect(245, 150, 470, 220);
+  context.strokeStyle = "#c7b58d";
+  context.lineWidth = 2;
+  context.strokeRect(245.5, 150.5, 469, 219);
+  context.textAlign = "center";
+  context.fillStyle = "#e8bd6a";
+  context.font = "bold 17px Georgia";
+  context.fillText(title, 480, 182);
+  context.textAlign = "left";
+  context.fillStyle = "#f6e7c8";
+  context.font = "13px Georgia";
+  lines.forEach((line, index) => {
+    context.fillText(line, 270, 220 + index * 28);
+  });
+}
+
+function drawMenuLevelPanel() {
+  drawMenuInfoPanel("SELECT LEVEL", [
+    "LEVEL 1  Blacksmith Apprentice",
+    "Easy - inactive hazards",
+    "",
+    "LEVEL 2  The Burning Bellows Chamber",
+    "Medium - moving hazards and mirror chain",
+  ]);
+  drawMenuButton(290, 310, 150, 44, "LEVEL 1", "#303334");
+  drawMenuButton(520, 310, 150, 44, "LEVEL 2", "#303334");
+}
+
 function drawMainMenu() {
-  context.fillStyle = "rgba(10, 9, 9, 0.92)";
-  context.fillRect(210, 145, 540, 250);
-  context.strokeStyle = "#b18b5d";
-  context.lineWidth = 4;
-  context.strokeRect(210.5, 145.5, 539, 249);
+  context.fillStyle = "#17191a";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  const glow = context.createRadialGradient(480, 210, 30, 480, 210, 280);
+  glow.addColorStop(0, "rgba(207,124,69,0.38)");
+  glow.addColorStop(1, "rgba(10,10,10,0)");
+  context.fillStyle = glow;
+  context.fillRect(150, 0, 660, 420);
 
   context.textAlign = "center";
   context.fillStyle = "#f6e7c8";
-  context.font = "bold 30px Georgia";
-  context.fillText("CINDER-HEARTHEST CLEPSYDRA", 480, 205);
-
-  context.fillStyle = "#303334";
-  context.fillRect(330, 300, 120, 50);
-  context.fillRect(510, 300, 120, 50);
-  context.strokeStyle = "#c7b58d";
-  context.lineWidth = 2;
-  context.strokeRect(330.5, 300.5, 119, 49);
-  context.strokeRect(510.5, 300.5, 119, 49);
-
-  context.fillStyle = "#f6e7c8";
+  context.font = "bold 38px Georgia";
+  context.fillText("CINDER-HEARTHEST CLEPSYDRA", 480, 90);
+  context.fillStyle = "#b18b5d";
   context.font = "bold 12px Georgia";
-  context.fillText("LEVEL 1", 390, 322);
-  context.fillText("LEVEL 2", 570, 322);
-  context.font = "10px Georgia";
-  context.fillStyle = "#c7b58d";
-  context.fillText("Blacksmith Apprentice", 390, 342);
-  context.fillText("Burning Bellows", 570, 342);
+  context.fillText("FURNACE PUZZLE CHRONICLES", 480, 116);
+
+  if (menuPanel === "instructions") {
+    drawMenuInfoPanel(
+      "HOW TO PLAY",
+      [
+        "1. Match Vessel A and Vessel B to their target levels.",
+        "2. Use E/X to toggle the mirror switch.",
+        "3. In Level 2, rotate mirrors to 270 degrees.",
+        "4. Press G to open the gate when both systems are aligned.",
+        "5. Avoid hot drafts and keep pressure under control.",
+      ]
+    );
+  } else if (menuPanel === "credits") {
+    drawMenuInfoPanel(
+      "CREDITS",
+      [
+        "Cinder-Hearth Clepsydra",
+        "HTML5 Canvas puzzle experience",
+        "Blacksmith apprentice and furnace systems",
+        "Designed for desktop and responsive browsers",
+      ]
+    );
+  } else if (menuPanel === "settings") {
+    drawMenuInfoPanel(
+      "SOUND SETTINGS",
+      [
+        `Audio: ${isMuted ? "MUTED" : "ON"}`,
+        "Click MUTE/ON below or press U in-game.",
+        "Synthesized ambient and mechanical effects.",
+      ]
+    );
+  } else if (menuPanel === "levels") {
+    drawMenuLevelPanel();
+  } else {
+    drawMenuButton(390, 170, 180, 54, "PLAY", "#a66a45");
+    drawMenuButton(390, 238, 180, 54, "SELECT LEVEL", "#303334");
+    drawMenuButton(390, 306, 180, 54, "INSTRUCTIONS", "#303334");
+  }
+
+  drawMenuButton(270, 396, 125, 44, "SOUND", "#303334");
+  drawMenuButton(418, 396, 125, 44, "CREDITS", "#303334");
+  drawMenuButton(566, 396, 125, 44,
+    menuPanel === "main" ? "LEVELS" : "BACK",
+    "#303334"
+  );
 }
 
 function drawStatePanel(title, subtitle) {
