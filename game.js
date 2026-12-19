@@ -47,6 +47,7 @@ let pressureLockTimer = 0;
 let pressureCriticalLimit = 85;
 let hazardActive = false;
 let playerHeat = 0;
+let playerHealth = 100;
 let hazardWarning = 0;
 let hazardPulse = 0;
 
@@ -402,6 +403,7 @@ function loadLevel(levelNumber) {
   pressureLockTimer = 0;
   hazardActive = level.hazardsActive;
   playerHeat = 0;
+  playerHealth = 100;
   hazardWarning = 0;
   mirrorRotationCount = 0;
   for (const panel of mirrorPanels) {
@@ -615,6 +617,7 @@ function updateDraftHazards(deltaSeconds) {
 
   if (!hazardActive) {
     playerHeat = Math.max(0, playerHeat - 24 * deltaSeconds);
+    playerHealth = Math.min(100, playerHealth + 4 * deltaSeconds);
     return;
   }
 
@@ -626,12 +629,14 @@ function updateDraftHazards(deltaSeconds) {
 
   if (touching) {
     playerHeat = Math.min(100, playerHeat + 38 * deltaSeconds);
+    playerHealth = Math.max(0, playerHealth - 8 * deltaSeconds);
     hazardWarning = 0.35;
   } else {
     playerHeat = Math.max(0, playerHeat - 18 * deltaSeconds);
+    playerHealth = Math.min(100, playerHealth + 3 * deltaSeconds);
   }
 
-  if (playerHeat >= 100) {
+  if (playerHeat >= 100 || playerHealth <= 0) {
     gameState = "failed";
   }
 }
@@ -1474,50 +1479,153 @@ function drawPlayer() {
   context.restore();
 }
 
-function drawHud() {
-  context.fillStyle = "#f6e7c8";
-  context.textAlign = "left";
-  context.font = "18px Georgia";
+function drawHudPanel(x, y, width, height, color) {
+  context.fillStyle = "rgba(10, 12, 12, 0.82)";
+  context.fillRect(x, y, width, height);
+  context.strokeStyle = color === "#17191a" ? "#55514c" : color;
+  context.lineWidth = 1;
+  context.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+  context.fillStyle = "#6f7271";
+  context.fillRect(x, y, 3, height);
+}
 
+function drawHudText(text, x, y, color, size, align = "left") {
+  context.fillStyle = color;
+  context.textAlign = align;
+  context.font = `bold ${size} Georgia`;
+  context.fillText(text, x, y);
+}
+
+function drawHud() {
   const level = levels[currentLevel - 1];
-  context.fillText(`Level ${currentLevel}: ${level.name}`, 24, 32);
-  context.fillText(`Water: ${Math.round(waterLevel)}% / ${targetWaterLevel}%`, 24, 58);
-  context.fillText(`Gate: ${gateStatus.toUpperCase()}`, 24, 470);
-  context.fillText(`Mirror: ${mirrorAngle}deg (${mirrorRotationCount} rotations)`, 24, 496);
-  context.fillText(`Switch: ${switchStatus}`, 24, 522);
+  const objective =
+    !bothVesselsMatched
+      ? `Set Vessel A to ${upperTargetLevel}% and Vessel B to ${lowerTargetLevel}%`
+      : `Match maintained: open the gate and complete the level`;
+
+  drawHudPanel(16, 10, 286, 52, "#17191a");
+  drawHudText("LEVEL", 28, 28, "#b18b5d", "11px");
+  drawHudText(
+    `${currentLevel}  ${level.name}`,
+    28,
+    48,
+    "#f6e7c8",
+    "14px",
+    "left"
+  );
+
+  drawHudPanel(318, 10, 324, 52, "#17191a");
+  drawHudText("VESSEL A", 330, 28, "#9ce0df", "10px");
+  drawHudText(
+    `${Math.round(displayedUpperLevel)}%`,
+    330,
+    49,
+    upperVesselMatched ? "#b8f0c8" : "#f6e7c8",
+    "16px"
+  );
+  drawHudText(
+    `TARGET ${upperTargetLevel}% ${upperVesselMatched ? "MATCH" : ""}`,
+    398,
+    49,
+    upperVesselMatched ? "#b8f0c8" : "#e8bd6a",
+    "12px"
+  );
+  drawHudText("VESSEL B", 548, 28, "#9ce0df", "10px");
+  drawHudText(
+    `${Math.round(displayedLowerLevel)}%`,
+    548,
+    49,
+    lowerVesselMatched ? "#b8f0c8" : "#f6e7c8",
+    "16px"
+  );
+  drawHudText(
+    `TARGET ${lowerTargetLevel}% ${lowerVesselMatched ? "MATCH" : ""}`,
+    616,
+    49,
+    lowerVesselMatched ? "#b8f0c8" : "#e8bd6a",
+    "12px"
+  );
+
+  drawHudPanel(658, 10, 286, 52, "#17191a");
+  drawHudText("FLOW", 670, 28, "#9ce0df", "10px");
+  drawHudText(
+    `${siphonStatus.toUpperCase()}  ${siphonFlowRate.toFixed(2)}x`,
+    670,
+    49,
+    siphonStatus === "open" ? "#7fc3b8" : "#c7b58d",
+    "14px"
+  );
+  drawHudText("TIME", 812, 28, "#e8bd6a", "10px");
+  drawHudText(
+    `${Math.max(0, Math.ceil(timer))}s`,
+    812,
+    49,
+    timer <= 15 ? "#f09a67" : "#f6e7c8",
+    "16px"
+  );
+
+  drawHudPanel(16, 462, 222, 66, "#17191a");
+  drawHudText("SYSTEM STATUS", 28, 478, "#b18b5d", "10px");
+  drawHudText(
+    `GATE  ${gateStatus.toUpperCase()}`,
+    28,
+    498,
+    gateStatus === "open" ? "#b8f0c8" : "#cf9a72",
+    "12px"
+  );
+  drawHudText(
+    `MIRROR  ${mirrorAngle}deg`,
+    28,
+    516,
+    "#f6e7c8",
+    "12px"
+  );
+
   const pressureStatus =
     displayedPressure >= pressureCriticalLimit
       ? "CRITICAL"
       : displayedPressure >= 70
         ? "HIGH"
         : "SAFE";
-  context.fillText(
-    `Pressure: ${Math.round(displayedPressure)} (${pressureStatus})`,
-    24,
-    548
-  );
+  const pressureColor =
+    pressureStatus === "CRITICAL"
+      ? "#d95a45"
+      : pressureStatus === "HIGH"
+        ? "#e7ba4e"
+        : "#63c68b";
 
-  context.textAlign = "right";
-  context.fillText(`Drafts: ${charcoalDrafts}`, 936, 470);
-  context.fillText(`Score: ${score}`, 936, 496);
-  context.fillText(`Timer: ${Math.ceil(timer)}s`, 936, 522);
-  context.fillText(
-    `Heat: ${hazardActive ? "ACTIVE" : "INACTIVE"} ${Math.round(playerHeat)}%`,
-    936,
-    548
+  drawHudPanel(722, 462, 222, 66, "#17191a");
+  drawHudText("PRESSURE", 734, 478, "#b18b5d", "10px");
+  drawHudText(
+    `${Math.round(displayedPressure)} PSI`,
+    734,
+    498,
+    pressureColor,
+    "14px"
   );
-  context.textAlign = "center";
-  context.font = "14px Georgia";
-  context.fillStyle = "#cbb89d";
-  context.fillText(
-    `Targets U:${upperTargetLevel}% ${upperVesselMatched ? "OK" : "--"}  L:${lowerTargetLevel}% ${lowerVesselMatched ? "OK" : "--"}`,
-    480,
-    522
+  drawHudText(
+    playerHealth >= 60 ? "HEALTH" : "HEALTH LOW",
+    734,
+    516,
+    playerHealth >= 60 ? "#63c68b" : "#d95a45",
+    "10px"
   );
+  context.fillStyle = "#303334";
+  context.fillRect(790, 506, 142, 14);
+  context.fillStyle =
+    playerHealth >= 60 ? "#63c68b" : "#d95a45";
+  context.fillRect(790, 506, 142 * playerHealth / 100, 14);
 
-  context.font = "14px Georgia";
-  context.fillStyle = "#cbb89d";
-  context.fillText("WASD move  G gate  E/X switch  Q siphon  +/- flow  I/K pressure  C/V drafts  R", 480, 500);
+  drawHudPanel(254, 462, 452, 66, "#17191a");
+  drawHudText("OBJECTIVE", 266, 478, "#b18b5d", "10px");
+  drawHudText(objective, 266, 502, "#f6e7c8", "12px");
+  drawHudText(
+    "WASD/ARROWS move  E/X switch  G gate  Q siphon  +/- flow",
+    266,
+    520,
+    "#c7b58d",
+    "10px"
+  );
 
   if (gameState === "failed") {
     drawStatePanel(
