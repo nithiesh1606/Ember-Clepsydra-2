@@ -26,6 +26,9 @@ let lowerTargetLevel = 65;
 let upperVesselMatched = false;
 let lowerVesselMatched = false;
 let bothVesselsMatched = false;
+let gateProgress = 0;
+let gateLastTransition = "closed";
+let gateHeldClosed = false;
 const vesselCapacity = 100;
 let flowPhase = 0;
 
@@ -112,10 +115,15 @@ function handleKeyDown(event) {
 
   if (event.key === "g" || event.key === "G") {
     if (bothVesselsMatched) {
-      gateStatus = gateStatus === "open" ? "closed" : "open";
+      requestGateTransition(
+        gateStatus === "open" || gateStatus === "opening"
+          ? "close"
+          : "open"
+      );
     } else {
-      gateStatus = "closed";
+      gateStatus = "locked";
       activationPulse = 0.6;
+      playMechanicalGateSound(false);
     }
     player.workTimer = 0.8;
   }
@@ -220,6 +228,45 @@ function triggerSiphonFeedback() {
   }
 }
 
+function requestGateTransition(action) {
+  if (action === "open" && bothVesselsMatched) {
+    gateHeldClosed = false;
+    gateStatus = "opening";
+    playMechanicalGateSound(true);
+  } else {
+    gateHeldClosed = true;
+    gateStatus = "closing";
+    playMechanicalGateSound(false);
+  }
+  player.workTimer = 0.8;
+}
+
+function playMechanicalGateSound(opening) {
+  try {
+    audioContext = audioContext || new AudioContext();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "sawtooth";
+    oscillator.frequency.setValueAtTime(
+      opening ? 95 : 75,
+      audioContext.currentTime
+    );
+    oscillator.frequency.linearRampToValueAtTime(
+      opening ? 145 : 55,
+      audioContext.currentTime + 0.32
+    );
+    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.055, audioContext.currentTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.35);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + 0.36);
+  } catch (error) {
+    activationPulse = 0.6;
+  }
+}
+
 function loadLevel(levelNumber) {
   if (levelNumber < 1 || levelNumber > levels.length) {
     return;
@@ -240,6 +287,9 @@ function loadLevel(levelNumber) {
   upperVesselMatched = false;
   lowerVesselMatched = false;
   bothVesselsMatched = false;
+  gateProgress = 0;
+  gateLastTransition = "closed";
+  gateHeldClosed = false;
   targetWaterLevel = level.targetWaterLevel;
   upperTargetLevel = level.upperTargetLevel;
   lowerTargetLevel = level.lowerTargetLevel;
@@ -301,8 +351,40 @@ function updateClepsydra(deltaSeconds) {
     Math.abs(displayedLowerLevel - lowerTargetLevel) <= 3;
   bothVesselsMatched = upperVesselMatched && lowerVesselMatched;
 
+  updateGate(deltaSeconds);
+}
+
+function updateGate(deltaSeconds) {
   if (!bothVesselsMatched) {
-    gateStatus = "closed";
+    gateHeldClosed = false;
+    if (gateStatus !== "closed" && gateStatus !== "locked" && gateStatus !== "closing") {
+      gateStatus = "closing";
+      playMechanicalGateSound(false);
+    } else if (gateProgress <= 0.001) {
+      gateStatus = "locked";
+    }
+  } else if (
+    !gateHeldClosed &&
+    (gateStatus === "closed" || gateStatus === "locked")
+  ) {
+    gateStatus = "opening";
+    playMechanicalGateSound(true);
+  }
+
+  if (gateStatus === "opening") {
+    gateProgress = Math.min(1, gateProgress + deltaSeconds * 0.75);
+    if (gateProgress >= 1) {
+      gateStatus = "open";
+      gateLastTransition = "open";
+    }
+  } else if (gateStatus === "closing") {
+    gateProgress = Math.max(0, gateProgress - deltaSeconds * 0.9);
+    if (gateProgress <= 0) {
+      gateStatus = bothVesselsMatched ? "closed" : "locked";
+      gateLastTransition = "closed";
+    }
+  } else if (gateStatus === "closed" || gateStatus === "locked") {
+    gateProgress = Math.max(0, gateProgress - deltaSeconds * 0.9);
   }
 }
 
@@ -787,16 +869,22 @@ function drawGateStructure() {
     context.stroke();
   }
 
-  context.fillStyle = gateStatus === "open" ? "#7e7e78" : "#3d3f40";
-  const gateHeight = gateStatus === "open" ? 18 : 52;
-  context.fillRect(326, 136, 308, gateHeight);
+  context.fillStyle =
+    gateStatus === "open" || gateStatus === "opening"
+      ? "#7e7e78"
+      : gateStatus === "closing"
+        ? "#5d5f60"
+        : "#3d3f40";
+  const gateHeight = 52 * (1 - gateProgress);
+  const gateY = 136 + gateProgress * 34;
+  context.fillRect(326, gateY, 308, gateHeight);
   context.fillStyle = "#9b9b92";
   context.fillRect(326, 136, 308, 5);
 
   context.fillStyle = "#b18b5d";
   context.font = "bold 12px Georgia";
   context.textAlign = "center";
-  context.fillText(`GATE: ${gateStatus.toUpper ? gateStatus.toUpper() : gateStatus}`, 480, 166);
+  context.fillText(`GATE: ${gateStatus.toUpperCase()}`, 480, 166);
 
   context.fillStyle = bothVesselsMatched ? "#b8f0c8" : "#cf9a72";
   context.font = "bold 11px Georgia";
@@ -909,7 +997,7 @@ function drawHud() {
   const level = levels[currentLevel - 1];
   context.fillText(`Level ${currentLevel}: ${level.name}`, 24, 32);
   context.fillText(`Water: ${Math.round(waterLevel)}% / ${targetWaterLevel}%`, 24, 58);
-  context.fillText(`Gate: ${gateStatus}`, 24, 470);
+  context.fillText(`Gate: ${gateStatus.toUpperCase()}`, 24, 470);
   context.fillText(`Mirror: ${mirrorAngle}deg`, 24, 496);
   context.fillText(`Switch: ${switchStatus}`, 24, 522);
   context.fillText(
