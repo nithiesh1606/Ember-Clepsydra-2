@@ -1,0 +1,35 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: #17110f;
+  color: #f6e7c8;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.game-shell {
+  width: min(960px, calc(100vw - 32px));
+  text-align: center;
+}
+
+.game-shell h1 {
+  margin: 0 0 16px;
+  font-size: 2rem;
+  letter-spacing: 0.08em;
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 96px);
+  border: 3px solid #a66a45;
+  background: #241915;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
