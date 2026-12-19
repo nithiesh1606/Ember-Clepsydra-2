@@ -51,6 +51,9 @@ let playerHealth = 100;
 let hazardWarning = 0;
 let hazardPulse = 0;
 let tutorialStep = 1;
+let levelCompleted = false;
+let levelCompletionTime = 0;
+let levelCompletionScore = 0;
 
 let lastFrameTime = 0;
 let levelTimer = 0;
@@ -126,6 +129,14 @@ function handleKeyDown(event) {
 
   if (event.key === "r" || event.key === "R") {
     restartGame();
+    return;
+  }
+
+  if (
+    gameState === "level1-complete" &&
+    (event.key === "n" || event.key === "N")
+  ) {
+    loadLevel(2);
     return;
   }
 
@@ -258,13 +269,22 @@ function playMirrorSwitchSound() {
 }
 
 function handleCanvasClick(event) {
-  if (gameState !== "playing") {
-    return;
-  }
-
   const bounds = canvas.getBoundingClientRect();
   const x = (event.clientX - bounds.left) * (canvas.width / bounds.width);
   const y = (event.clientY - bounds.top) * (canvas.height / bounds.height);
+
+  if (gameState === "level1-complete") {
+    if (x >= 330 && x <= 450 && y >= 300 && y <= 350) {
+      restartGame();
+    } else if (x >= 510 && x <= 630 && y >= 300 && y <= 350) {
+      loadLevel(2);
+    }
+    return;
+  }
+
+  if (gameState !== "playing") {
+    return;
+  }
 
   if (x >= 718 && x <= 764 && y >= 264 && y <= 282) {
     toggleSiphon();
@@ -390,6 +410,8 @@ function loadLevel(levelNumber) {
   gateProgress = 0;
   gateLastTransition = "closed";
   gateHeldClosed = false;
+  levelCompleted = false;
+  levelCompletionTime = 0;
   targetWaterLevel = level.targetWaterLevel;
   upperTargetLevel = level.upperTargetLevel;
   lowerTargetLevel = level.lowerTargetLevel;
@@ -688,11 +710,14 @@ function updateGame(deltaSeconds) {
     bothVesselsMatched;
 
   if (isConfigured) {
-    score += Math.max(100, Math.round(timer * 10));
-    if (currentLevel < levels.length) {
-      loadLevel(currentLevel + 1);
-    } else {
-      gameState = "completed";
+    if (!levelCompleted) {
+      levelCompletionTime = level.timeLimit - timer;
+      levelCompletionScore =
+        score + Math.max(100, Math.round(timer * 10));
+      score = levelCompletionScore;
+      levelCompleted = true;
+      gameState =
+        currentLevel === 1 ? "level1-complete" : "completed";
     }
   } else if (timer <= 0) {
     gameState = "failed";
@@ -1712,9 +1737,56 @@ function drawHud() {
       playerHeat >= 100 ? "HEAT EXPOSURE" : "TIME EXPIRED",
       "Press R to restart"
     );
+  } else if (gameState === "level1-complete") {
+    drawLevelOneCompletion();
   } else if (gameState === "completed") {
     drawStatePanel("HEARTH STABILIZED", `Final Score: ${score}`);
   }
+}
+
+function drawLevelOneCompletion() {
+  context.fillStyle = "rgba(10, 9, 9, 0.88)";
+  context.fillRect(210, 145, 540, 250);
+  context.strokeStyle = "#63c68b";
+  context.lineWidth = 4;
+  context.strokeRect(210.5, 145.5, 539, 249);
+
+  context.textAlign = "center";
+  context.fillStyle = "#b8f0c8";
+  context.font = "bold 32px Georgia";
+  context.fillText("LEVEL 1 COMPLETE", 480, 205);
+
+  context.fillStyle = "#f6e7c8";
+  context.font = "18px Georgia";
+  context.fillText("Blacksmith Apprentice", 480, 240);
+  context.font = "16px Georgia";
+  context.fillText(
+    `Completion Time: ${levelCompletionTime.toFixed(1)}s`,
+    480,
+    272
+  );
+  context.fillText(
+    `Score: ${levelCompletionScore}`,
+    480,
+    300
+  );
+
+  context.fillStyle = "#303334";
+  context.fillRect(330, 300, 120, 50);
+  context.fillRect(510, 300, 120, 50);
+  context.strokeStyle = "#c7b58d";
+  context.lineWidth = 2;
+  context.strokeRect(330.5, 300.5, 119, 49);
+  context.strokeRect(510.5, 300.5, 119, 49);
+
+  context.fillStyle = "#f6e7c8";
+  context.font = "bold 14px Georgia";
+  context.fillText("REPLAY", 390, 331);
+  context.fillText("NEXT LEVEL", 570, 331);
+
+  context.fillStyle = "#c7b58d";
+  context.font = "11px Georgia";
+  context.fillText("R Replay  |  N Next Level", 480, 375);
 }
 
 function drawStatePanel(title, subtitle) {
