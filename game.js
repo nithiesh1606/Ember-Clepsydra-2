@@ -59,6 +59,7 @@ let tutorialStep = 1;
 let levelCompleted = false;
 let levelCompletionTime = 0;
 let levelCompletionScore = 0;
+let loseReason = "";
 
 let lastFrameTime = 0;
 let levelTimer = 0;
@@ -138,6 +139,11 @@ function handleKeyDown(event) {
 
   if (event.key === "r" || event.key === "R") {
     restartGame();
+    return;
+  }
+
+  if (gameState === "failed" && (event.key === "m" || event.key === "M")) {
+    openMainMenu();
     return;
   }
 
@@ -327,6 +333,24 @@ function handleCanvasClick(event) {
     return;
   }
 
+  if (gameState === "failed") {
+    if (x >= 330 && x <= 450 && y >= 300 && y <= 350) {
+      restartGame();
+    } else if (x >= 510 && x <= 630 && y >= 300 && y <= 350) {
+      openMainMenu();
+    }
+    return;
+  }
+
+  if (gameState === "main-menu") {
+    if (x >= 330 && x <= 450 && y >= 300 && y <= 350) {
+      loadLevel(1);
+    } else if (x >= 510 && x <= 630 && y >= 300 && y <= 350) {
+      loadLevel(2);
+    }
+    return;
+  }
+
   if (gameState !== "playing") {
     return;
   }
@@ -461,6 +485,7 @@ function loadLevel(levelNumber) {
   gateHeldClosed = false;
   levelCompleted = false;
   levelCompletionTime = 0;
+  loseReason = "";
   vesselLimitWarning = "";
   mirrorPuzzleSolved = false;
   mirrorFeedback = "";
@@ -526,6 +551,23 @@ function restartGame() {
   if (currentLevel === 1) {
     score = 0;
   }
+}
+
+function endLevelDefeat(reason) {
+  loseReason = reason;
+  gameState = "failed";
+  heldKeys.clear();
+  siphonStatus = "closed";
+  gateStatus = "locked";
+  gateProgress = 0;
+}
+
+function openMainMenu() {
+  gameState = "main-menu";
+  heldKeys.clear();
+  siphonStatus = "closed";
+  gateStatus = "locked";
+  gateProgress = 0;
 }
 
 function updatePressure(deltaSeconds) {
@@ -849,12 +891,18 @@ function updateDraftHazards(deltaSeconds) {
   }
 
   if (playerHeat >= 100 || playerHealth <= 0) {
-    gameState = "failed";
+    endLevelDefeat(
+      playerHeat >= 100 ? "Heat exposure reached critical" : "Player health reached zero"
+    );
   }
 }
 
 function updateGame(deltaSeconds) {
-  if (gameState !== "playing") {
+  if (
+    gameState !== "playing" ||
+    gameState === "failed" ||
+    gameState === "main-menu"
+  ) {
     return;
   }
 
@@ -893,7 +941,7 @@ function updateGame(deltaSeconds) {
           : "level2-complete";
     }
   } else if (timer <= 0) {
-    gameState = "failed";
+    endLevelDefeat("The level timer expired");
   }
 }
 
@@ -2005,16 +2053,13 @@ function drawHud() {
   );
 
   if (gameState === "failed") {
-    drawStatePanel(
-      playerHeat >= 100 ? "HEAT EXPOSURE" : "TIME EXPIRED",
-      "Press R to restart"
-    );
+    drawDefeatScreen();
   } else if (gameState === "level1-complete") {
     drawLevelOneCompletion();
   } else if (gameState === "level2-complete") {
     drawLevelTwoVictory();
-  } else if (gameState === "completed") {
-    drawLevelTwoVictory();
+  } else if (gameState === "main-menu") {
+    drawMainMenu();
   }
 }
 
@@ -2107,6 +2152,74 @@ function drawLevelTwoVictory() {
   context.fillStyle = "#c7b58d";
   context.font = "11px Georgia";
   context.fillText("R or click Play Again", 480, 372);
+}
+
+function drawDefeatScreen() {
+  context.fillStyle = "rgba(10, 9, 9, 0.90)";
+  context.fillRect(210, 145, 540, 250);
+  context.strokeStyle = "#d95a45";
+  context.lineWidth = 4;
+  context.strokeRect(210.5, 145.5, 539, 249);
+
+  context.textAlign = "center";
+  context.fillStyle = "#f4a38d";
+  context.font = "bold 32px Georgia";
+  context.fillText("LEVEL FAILED", 480, 205);
+
+  context.fillStyle = "#f6e7c8";
+  context.font = "16px Georgia";
+  context.fillText(`Reason: ${loseReason}`, 480, 240);
+  context.fillText(
+    `Level ${currentLevel}: ${levels[currentLevel - 1].name}`,
+    480,
+    268
+  );
+
+  context.fillStyle = "#303334";
+  context.fillRect(330, 300, 120, 50);
+  context.fillRect(510, 300, 120, 50);
+  context.strokeStyle = "#c7b58d";
+  context.lineWidth = 2;
+  context.strokeRect(330.5, 300.5, 119, 49);
+  context.strokeRect(510.5, 300.5, 119, 49);
+
+  context.fillStyle = "#f6e7c8";
+  context.font = "bold 14px Georgia";
+  context.fillText("RESTART", 390, 331);
+  context.fillText("MAIN MENU", 570, 331);
+  context.fillStyle = "#c7b58d";
+  context.font = "11px Georgia";
+  context.fillText("R Restart  |  M Main Menu", 480, 375);
+}
+
+function drawMainMenu() {
+  context.fillStyle = "rgba(10, 9, 9, 0.92)";
+  context.fillRect(210, 145, 540, 250);
+  context.strokeStyle = "#b18b5d";
+  context.lineWidth = 4;
+  context.strokeRect(210.5, 145.5, 539, 249);
+
+  context.textAlign = "center";
+  context.fillStyle = "#f6e7c8";
+  context.font = "bold 30px Georgia";
+  context.fillText("CINDER-HEARTHEST CLEPSYDRA", 480, 205);
+
+  context.fillStyle = "#303334";
+  context.fillRect(330, 300, 120, 50);
+  context.fillRect(510, 300, 120, 50);
+  context.strokeStyle = "#c7b58d";
+  context.lineWidth = 2;
+  context.strokeRect(330.5, 300.5, 119, 49);
+  context.strokeRect(510.5, 300.5, 119, 49);
+
+  context.fillStyle = "#f6e7c8";
+  context.font = "bold 12px Georgia";
+  context.fillText("LEVEL 1", 390, 322);
+  context.fillText("LEVEL 2", 570, 322);
+  context.font = "10px Georgia";
+  context.fillStyle = "#c7b58d";
+  context.fillText("Blacksmith Apprentice", 390, 342);
+  context.fillText("Burning Bellows", 570, 342);
 }
 
 function drawStatePanel(title, subtitle) {
