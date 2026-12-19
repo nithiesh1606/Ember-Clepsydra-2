@@ -15,6 +15,9 @@ let mirrorPanels = [
   { x: 790, y: 258, angle: 0, displayedAngle: 0 },
 ];
 let mirrorRotationCount = 0;
+let switchLeverOffset = -1;
+let switchPulse = 0;
+let switchActivationTime = 0;
 let charcoalDrafts = 0;
 let score = 0;
 let timer = 0;
@@ -36,6 +39,12 @@ let gateLastTransition = "closed";
 let gateHeldClosed = false;
 const vesselCapacity = 100;
 let flowPhase = 0;
+let furnacePressure = 35;
+let displayedPressure = 35;
+let pressureTarget = 35;
+let pressureValveOpen = false;
+let pressureLockTimer = 0;
+let pressureCriticalLimit = 85;
 
 let lastFrameTime = 0;
 let levelTimer = 0;
@@ -64,6 +73,8 @@ const levels = [
     requiredSwitchStatus: "on",
     requiredCharcoalDrafts: 2,
     timeLimit: 75,
+    pressureRiseRate: 5.5,
+    pressureValveRelease: 14,
   },
   {
     name: "The Hearth Vault",
@@ -75,6 +86,8 @@ const levels = [
     requiredSwitchStatus: "on",
     requiredCharcoalDrafts: 3,
     timeLimit: 90,
+    pressureRiseRate: 8.5,
+    pressureValveRelease: 11,
   },
 ];
 
@@ -89,6 +102,10 @@ function initializeGame() {
 }
 
 function handleKeyDown(event) {
+  if (event.repeat) {
+    return;
+  }
+
   const movementKey = [
     "w", "W", "a", "A", "s", "S", "d", "D",
     "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
@@ -119,7 +136,7 @@ function handleKeyDown(event) {
   }
 
   if (event.key === "g" || event.key === "G") {
-    if (bothVesselsMatched) {
+    if (bothVesselsMatched && pressureLockTimer <= 0) {
       requestGateTransition(
         gateStatus === "open" || gateStatus === "opening"
           ? "close"
@@ -139,9 +156,7 @@ function handleKeyDown(event) {
   }
 
   if (event.key === "x" || event.key === "X") {
-    switchStatus = switchStatus === "on" ? "off" : "on";
-    rotateMirrorPanels();
-    player.workTimer = 0.8;
+    toggleMirrorSwitch();
   }
 
   if (event.key === "c" || event.key === "C" || event.key === "v" || event.key === "V") {
@@ -157,7 +172,7 @@ function handleKeyDown(event) {
   }
 
   if (event.key === "e" || event.key === "E") {
-    toggleSiphon();
+    toggleMirrorSwitch();
   }
 
   if (event.key === "[" || event.key === "{") {
@@ -166,6 +181,17 @@ function handleKeyDown(event) {
 
   if (event.key === "]" || event.key === "}") {
     setSiphonFlowRate(siphonFlowRate + 0.25);
+  }
+
+  if (event.key === "i" || event.key === "I") {
+    pressureTarget = Math.min(100, pressureTarget + 10);
+    player.workTimer = 0.8;
+  }
+
+  if (event.key === "k" || event.key === "K") {
+    pressureValveOpen = !pressureValveOpen;
+    pressureTarget = Math.max(0, pressureTarget - 10);
+    player.workTimer = 0.8;
   }
 }
 
@@ -182,6 +208,47 @@ function rotateMirrorPanels() {
   activationPulse = 0.6;
 }
 
+function toggleMirrorSwitch() {
+  if (gameState !== "playing") {
+    return;
+  }
+
+  const now = performance.now();
+  if (now - switchActivationTime < 220) {
+    return;
+  }
+
+  switchActivationTime = now;
+  switchStatus = switchStatus === "on" ? "off" : "on";
+  switchLeverOffset = switchStatus === "on" ? 1 : -1;
+  switchPulse = 0.9;
+  rotateMirrorPanels();
+  player.workTimer = 0.8;
+  playMirrorSwitchSound();
+}
+
+function playMirrorSwitchSound() {
+  try {
+    audioContext = audioContext || new AudioContext();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "square";
+    oscillator.frequency.setValueAtTime(
+      switchStatus === "on" ? 280 : 180,
+      audioContext.currentTime
+    );
+    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.035, audioContext.currentTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.12);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + 0.13);
+  } catch (error) {
+    switchPulse = 0.9;
+  }
+}
+
 function handleCanvasClick(event) {
   if (gameState !== "playing") {
     return;
@@ -194,13 +261,18 @@ function handleCanvasClick(event) {
   if (x >= 718 && x <= 764 && y >= 264 && y <= 282) {
     toggleSiphon();
   } else if (x >= 318 && x <= 360 && y >= 348 && y <= 418) {
-    switchStatus = switchStatus === "on" ? "off" : "on";
-    rotateMirrorPanels();
-    player.workTimer = 0.8;
+    toggleMirrorSwitch();
   } else if (x >= 700 && x <= 728 && y >= 286 && y <= 314) {
     setSiphonFlowRate(siphonFlowRate - 0.25);
   } else if (x >= 754 && x <= 782 && y >= 286 && y <= 314) {
     setSiphonFlowRate(siphonFlowRate + 0.25);
+  } else if (x >= 610 && x <= 646 && y >= 310 && y <= 338) {
+    pressureTarget = Math.min(100, pressureTarget + 10);
+    player.workTimer = 0.8;
+  } else if (x >= 610 && x <= 646 && y >= 344 && y <= 372) {
+    pressureValveOpen = !pressureValveOpen;
+    pressureTarget = Math.max(0, pressureTarget - 10);
+    player.workTimer = 0.8;
   }
 }
 
@@ -315,6 +387,13 @@ function loadLevel(levelNumber) {
   gateStatus = "closed";
   mirrorAngle = 0;
   switchStatus = "off";
+  switchLeverOffset = -1;
+  switchPulse = 0;
+  furnacePressure = 35;
+  displayedPressure = 35;
+  pressureTarget = 35;
+  pressureValveOpen = false;
+  pressureLockTimer = 0;
   mirrorRotationCount = 0;
   for (const panel of mirrorPanels) {
     panel.angle = 0;
@@ -340,12 +419,60 @@ function restartGame() {
   }
 }
 
+function updatePressure(deltaSeconds) {
+  const level = levels[currentLevel - 1];
+
+  if (pressureLockTimer > 0) {
+    pressureLockTimer = Math.max(0, pressureLockTimer - deltaSeconds);
+  }
+
+  if (pressureValveOpen) {
+    pressureTarget = Math.max(
+      0,
+      pressureTarget - level.pressureValveRelease * deltaSeconds
+    );
+  } else if (switchStatus === "on") {
+    const heatRate =
+      level.pressureRiseRate * (0.75 + charcoalDrafts * 0.25);
+    pressureTarget = Math.min(100, pressureTarget + heatRate * deltaSeconds);
+  } else {
+    pressureTarget = Math.max(30, pressureTarget - 0.8 * deltaSeconds);
+  }
+
+  const pressureSmoothing = 1 - Math.pow(0.02, deltaSeconds);
+  furnacePressure +=
+    (pressureTarget - furnacePressure) * pressureSmoothing;
+  furnacePressure = Math.max(0, Math.min(100, furnacePressure));
+  displayedPressure +=
+    (furnacePressure - displayedPressure) *
+    (1 - Math.pow(0.001, deltaSeconds));
+
+  if (furnacePressure >= pressureCriticalLimit) {
+    pressureLockTimer = Math.max(pressureLockTimer, 4);
+  }
+
+  switchPulse = Math.max(0, switchPulse - deltaSeconds);
+  pressureValveOpen =
+    pressureValveOpen && furnacePressure > 2;
+}
+
 function updateClepsydra(deltaSeconds) {
   if (siphonStatus === "open") {
     const heatBoost = switchStatus === "on" ? 1.25 : 1;
     const draftBoost = 1 + charcoalDrafts * 0.12;
+    const pressureBoost =
+      furnacePressure >= pressureCriticalLimit
+        ? 0.45
+        : furnacePressure >= 70
+          ? 1.15
+          : 1;
     const transfer =
-      4.5 * siphonFlowRate * heatBoost * draftBoost * deltaSeconds;
+      4.5 *
+      siphonFlowRate *
+      heatBoost *
+      draftBoost *
+      pressureBoost *
+      deltaSeconds;
     const availableUpper = upperVesselLevel;
     const availableLower = vesselCapacity - lowerVesselLevel;
     const actualTransfer = Math.min(transfer, availableUpper, availableLower);
@@ -379,6 +506,15 @@ function updateClepsydra(deltaSeconds) {
 }
 
 function updateGate(deltaSeconds) {
+  if (pressureLockTimer > 0) {
+    if (gateStatus !== "closing" && gateStatus !== "locked") {
+      gateStatus = "closing";
+      playMechanicalGateSound(false);
+    } else if (gateProgress <= 0.001) {
+      gateStatus = "locked";
+    }
+  }
+
   if (!bothVesselsMatched) {
     gateHeldClosed = false;
     if (gateStatus !== "closed" && gateStatus !== "locked" && gateStatus !== "closing") {
@@ -389,6 +525,7 @@ function updateGate(deltaSeconds) {
     }
   } else if (
     !gateHeldClosed &&
+    pressureLockTimer <= 0 &&
     (gateStatus === "closed" || gateStatus === "locked")
   ) {
     gateStatus = "opening";
@@ -461,6 +598,7 @@ function updateGame(deltaSeconds) {
 
   updatePlayer(deltaSeconds);
   updateMirrors(deltaSeconds);
+  updatePressure(deltaSeconds);
   updateClepsydra(deltaSeconds);
 
   timer = Math.max(0, timer - deltaSeconds);
@@ -506,6 +644,7 @@ function drawRoom() {
   drawWoodenSupports();
   drawMetalPipes();
   drawLargeFurnace();
+  drawPressureGauge();
   drawMirrorPanels();
   drawBellowsMachinery();
   drawClepsydra();
@@ -631,6 +770,106 @@ function drawLargeFurnace() {
   context.fillRect(408, 398, 144, 10);
 }
 
+function drawPressureGauge() {
+  const centerX = 628;
+  const centerY = 245;
+  const radius = 48;
+
+  context.fillStyle = "#17191a";
+  context.beginPath();
+  context.arc(centerX, centerY, radius + 8, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "#777a78";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.arc(centerX, centerY, radius, Math.PI * 0.75, Math.PI * 2.25);
+  context.stroke();
+
+  const pressureColor =
+    displayedPressure >= pressureCriticalLimit
+      ? "#d95a45"
+      : displayedPressure >= 70
+        ? "#e7ba4e"
+        : "#63c68b";
+  context.strokeStyle = pressureColor;
+  context.lineWidth = 8;
+  context.beginPath();
+  context.arc(
+    centerX,
+    centerY,
+    radius - 5,
+    Math.PI * 0.75,
+    Math.PI * (0.75 + 1.5 * Math.min(100, displayedPressure) / 100)
+  );
+  context.stroke();
+
+  context.fillStyle = "#cbd1c8";
+  context.textAlign = "center";
+  context.font = "bold 13px Georgia";
+  context.fillText("FURNACE PSI", centerX, centerY - radius - 13);
+  context.font = "bold 20px Georgia";
+  context.fillText(`${Math.round(displayedPressure)}`, centerX, centerY + 8);
+  context.font = "11px Georgia";
+  context.fillText("0", centerX - 38, centerY + 32);
+  context.fillText("100", centerX + 38, centerY + 32);
+
+  const needleAngle =
+    Math.PI * 0.75 +
+    Math.PI * 1.5 * Math.min(100, displayedPressure) / 100;
+  context.save();
+  context.translate(centerX, centerY);
+  context.rotate(needleAngle);
+  context.strokeStyle = pressureColor;
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(-2, 0);
+  context.lineTo(radius - 10, 0);
+  context.stroke();
+  context.restore();
+
+  context.fillStyle = pressureColor;
+  context.beginPath();
+  context.arc(centerX, centerY, 7, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#303334";
+  context.fillRect(610, 310, 36, 28);
+  context.fillStyle = "#c7b58d";
+  context.font = "bold 17px Georgia";
+  context.fillText("+", 628, 330);
+
+  context.fillStyle = pressureValveOpen ? "#d95a45" : "#303334";
+  context.fillRect(610, 344, 36, 28);
+  context.fillStyle = "#c7b58d";
+  context.font = "bold 11px Georgia";
+  context.fillText("VALVE", 628, 362);
+
+  context.strokeStyle = pressureValveOpen ? "#f09a67" : "#777a78";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(628, 382);
+  context.lineTo(628, 392);
+  context.lineTo(pressureValveOpen ? 642 : 614, 392);
+  context.stroke();
+
+  context.fillStyle = "#c7b58d";
+  context.font = "11px Georgia";
+  context.fillText(
+    pressureValveOpen ? "RELEASE OPEN" : "VALVE CLOSED",
+    628,
+    408
+  );
+
+  if (pressureLockTimer > 0) {
+    context.fillStyle = "rgba(217,90,69,0.18)";
+    context.fillRect(592, 170, 72, 36);
+    context.fillStyle = "#f4a38d";
+    context.font = "bold 11px Georgia";
+    context.fillText("GATE LOCK", 628, 192);
+  }
+}
+
 function drawMirrorPanels() {
   for (const panel of mirrorPanels) {
     context.save();
@@ -737,6 +976,23 @@ function drawBellowsMachinery() {
   context.beginPath();
   context.arc(339, 367, 9, 0, Math.PI * 2);
   context.fill();
+  context.strokeStyle =
+    switchStatus === "on" ? "#b8f0c8" : "#b18b5d";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(339, 367);
+  context.lineTo(
+    339 + switchLeverOffset * 11,
+    354 + (switchStatus === "on" ? 2 : 20)
+  );
+  context.stroke();
+  if (switchPulse > 0) {
+    context.strokeStyle = `rgba(127,195,184,${switchPulse})`;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(339, 367, 16 + (0.9 - switchPulse) * 18, 0, Math.PI * 2);
+    context.stroke();
+  }
   context.fillStyle = "#b18b5d";
   context.fillText("SWITCH", 339, 400);
 
@@ -1096,6 +1352,17 @@ function drawHud() {
   context.fillText(`Gate: ${gateStatus.toUpperCase()}`, 24, 470);
   context.fillText(`Mirror: ${mirrorAngle}deg (${mirrorRotationCount} rotations)`, 24, 496);
   context.fillText(`Switch: ${switchStatus}`, 24, 522);
+  const pressureStatus =
+    displayedPressure >= pressureCriticalLimit
+      ? "CRITICAL"
+      : displayedPressure >= 70
+        ? "HIGH"
+        : "SAFE";
+  context.fillText(
+    `Pressure: ${Math.round(displayedPressure)} (${pressureStatus})`,
+    24,
+    548
+  );
   context.fillText(
     `Siphon: ${siphonStatus}  Flow: ${siphonFlowRate.toFixed(2)}x`,
     24,
@@ -1115,7 +1382,7 @@ function drawHud() {
 
   context.font = "14px Georgia";
   context.fillStyle = "#cbb89d";
-  context.fillText("WASD move  G gate  M mirror  X switch  E/Q siphon  +/- flow  C/V drafts  R restart", 480, 500);
+  context.fillText("WASD move  G gate  E/X switch  Q siphon  +/- flow  I/K pressure  C/V drafts  R", 480, 500);
 
   if (gameState === "failed") {
     drawStatePanel("TIME EXPIRED", "Press R to restart");
